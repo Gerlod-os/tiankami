@@ -14,7 +14,6 @@ export const BRAND = {
   },
   youtubeChannelName: "Tiankami",
   footerText: "Все права защищены.",
-  metrikaId: 112105255,
   tagline: "Уютный хардкор",
   about: {
     realName: "Сергей",

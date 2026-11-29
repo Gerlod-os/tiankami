@@ -25,7 +25,6 @@ import { formatRuDate, todayUTC } from "../utils/date";
 import { buildDate } from "../utils/loadData";
 import { TwitchHeaderWidget } from "./TwitchHeaderWidget";
 import { FxPanel } from "./FxPanel";
-import { YandexMetrika } from "./YandexMetrika";
 
 const NAV = [
   { to: "/", label: "Главная", icon: FiHome, end: true },
@@ -134,7 +133,6 @@ export function Layout({ children }) {
 
   return (
     <div className="flex min-h-screen flex-col overflow-x-clip">
-      <YandexMetrika />
       <FxPanel />
 
       <header className="sticky top-0 z-40 border-b border-white/5 bg-night-800">
