@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { FiArrowRight } from "react-icons/fi";
 import { CoverFan } from "./CoverFan";
 import { CollectionIcon } from "./CollectionIcon";
+import { gamesWord } from "../utils/pluralize";
 
 // Один вид подборки для главной и страницы подборок: раньше это были две
 // разные разметки (владелец 11.11.2026 просил «выглядеть как в подборках»).
@@ -19,15 +20,12 @@ export function CollectionCard({ collection: c, byTitle }) {
     allGames.length > 3
       ? [0, 1, 2].map((i) => allGames[(seed + i * step) % allGames.length])
       : allGames;
-  // Четыре первые игры подборки, затем многоточие. Номер берём из rank:
-  // где его нет — оставляем пустой отступ, чтобы названия не разъезжались
-  // у «Золотого списка» и остальных подборок (11.11.2026).
+  // Четыре первые игры подборки, затем многоточие. Нумеруем по порядку,
+  // а не по полю rank: в данных встречался rank «9» четвёртой строкой,
+  // и список прыгал 1, 2, 3, 9 (четвёртая итерация, 30.11.2026).
   const listGames = c.games
     .slice(0, 4)
-    .map((g) => ({
-      rank: g.rank || null,
-      title: byTitle.get(String(g.name).toLowerCase())?.title || g.name,
-    }))
+    .map((g) => ({ title: byTitle.get(String(g.name).toLowerCase())?.title || g.name }))
     .filter((g) => g.title);
 
   return (
@@ -60,8 +58,8 @@ export function CollectionCard({ collection: c, byTitle }) {
       <div className="mt-3 flex items-start gap-3">
         {/* Веер уже, чтобы названия игр не обрезались на «Monster…»: карточка
             узкая, и 240 px веера съедали половину строки. */}
-        <div className="w-[176px] shrink-0 overflow-hidden">
-          <div className="origin-top-left scale-[0.72]">
+        <div className="flex w-[176px] shrink-0 justify-center overflow-hidden">
+          <div className="origin-top scale-[0.8]">
             <CoverFan games={preview} count={3} />
           </div>
         </div>
@@ -72,13 +70,13 @@ export function CollectionCard({ collection: c, byTitle }) {
                 {/* Пустая ячейка вместо номера: названия начинаются с одной
                     вертикали и у золотого списка, и у топов. */}
                 <span className="w-4 shrink-0 font-display text-sm font-bold text-pastel-purple">
-                  {g.rank ? `${g.rank}.` : ""}
+                  {i + 1}.
                 </span>
                 <span className="line-clamp-1 font-bold text-ink">{g.title}</span>
               </li>
             ))}
             {c.games.length > 4 && (
-              <li className="pl-[20px] text-sm text-ink-faint" title={`И ещё ${c.games.length - 4} игр`}>
+              <li className="pl-[20px] text-sm text-ink-faint" title={`И ещё ${gamesWord(c.games.length - 4)}`}>
                 и ещё {c.games.length - 4}…
               </li>
             )}
@@ -86,7 +84,7 @@ export function CollectionCard({ collection: c, byTitle }) {
         )}
       </div>
       <span className="flex items-center gap-1 pt-3 text-sm font-bold text-pastel-pink">
-        {c.games.length} игр <FiArrowRight />
+        {gamesWord(c.games.length)} <FiArrowRight />
       </span>
     </Link>
   );

@@ -1,48 +1,44 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { FaTwitch } from "react-icons/fa";
 import { FiCalendar } from "react-icons/fi";
 import { BRAND } from "../config/branding";
 import { MASCOTS } from "../config/mascots";
-import { safeGet, safeSet } from "../utils/storage";
-import { afterLoad } from "../utils/idle";
-
-const STATUS_KEY = "tiankami_twitch_status";
-const STATUS_TTL = 5 * 60 * 1000;
+import { formatUptime } from "../utils/date";
+import {
+  LIVE_TTL,
+  liveStatus,
+  refreshLive,
+  subscribeLive,
+} from "../utils/twitchLive";
 
 export function TwitchWidgetInHero() {
   const [status, setStatus] = useState(null);
 
+  // Общий источник с шапкой (utils/twitchLive.js): ответ уже в пути из
+  // index.html. Раньше здесь был свой запрос и он ждал события load — из-за
+  // этого плашка «В эфире» на главной появлялась с задержкой (слово
+  // владельца 30.11.2026).
+  useLayoutEffect(() => {
+    const s = liveStatus();
+    if (s) setStatus(s);
+    return subscribeLive(setStatus);
+  }, []);
+
   useEffect(() => {
     let alive = true;
-    const stop = afterLoad(() => {
-      const cached = safeGet(STATUS_KEY);
-      if (cached && Date.now() - cached.ts < STATUS_TTL) {
-        setStatus(cached);
-        return;
-      }
-      (async () => {
-        try {
-          const res = await fetch(
-            `https://decapi.me/twitch/uptime/${BRAND.twitchLogin}`
-          );
-          const text = (await res.text()).trim();
-          const next = {
-            ts: Date.now(),
-            // Пустой 200 — не эфир (проверка 18.11.2026).
-            live: text.length > 0 && !/offline|unknown|error/i.test(text),
-            text,
-          };
-          safeSet(STATUS_KEY, next);
-          if (alive) setStatus(next);
-        } catch {
-          if (alive) setStatus(cached || { live: false, text: "" });
-        }
-      })();
+    refreshLive().then((s) => {
+      if (alive && s) setStatus(s);
     });
+    const timer = setInterval(refreshLive, LIVE_TTL);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refreshLive();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       alive = false;
-      stop();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
 
@@ -74,7 +70,7 @@ export function TwitchWidgetInHero() {
             {status == null
               ? "…"
               : live
-                ? `В эфире${status.text ? ` · ${status.text}` : ""}`
+                ? `В эфире${status.text ? ` · ${formatUptime(status.text)}` : ""}`
                 : "не в эфире"}
           </span>
         </div>

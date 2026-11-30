@@ -154,27 +154,53 @@
     border-color: rgba(201, 160, 220, 0.8);
     box-shadow: 0 12px 30px rgba(201, 160, 220, 0.22);
   }
+  .about-youtube {
+    color: #ff0000;
+    border-color: rgba(255, 0, 0, 0.45);
+    background: rgba(255, 0, 0, 0.08);
+  }
+  .about-youtube:hover {
+    border-color: rgba(255, 0, 0, 0.8);
+    box-shadow: 0 12px 30px rgba(255, 0, 0, 0.25);
+  }
+  .about-discord {
+    color: #5865f2;
+    border-color: rgba(88, 101, 242, 0.45);
+    background: rgba(88, 101, 242, 0.08);
+  }
+  .about-discord:hover {
+    border-color: rgba(88, 101, 242, 0.8);
+    box-shadow: 0 12px 30px rgba(88, 101, 242, 0.25);
+  }
   .glass {
     @apply rounded-card border border-white/10 bg-white/[0.07];
   }
   .stat-num {
     @apply bg-clip-text font-display text-5xl font-extrabold text-transparent;
   }
+  /* Четыре цвета статистики на главной — по палитре сайта, каждый свой.
+     Было четыре почти одинаковых розово-оранжевых градиента, и цифры
+     читались одним цветом (замечание владельца 30.11.2026). */
   .grad-pink {
-    background-image: linear-gradient(90deg, #ffb6c1, #ff7a9e);
-    filter: drop-shadow(0 0 14px rgba(255, 122, 158, 0.45));
+    background-image: linear-gradient(90deg, #ffb6c1, #e05a7a);
+    filter: drop-shadow(0 0 14px rgba(224, 90, 122, 0.45));
   }
   .grad-mint {
-    background-image: linear-gradient(90deg, #9fe2b9, #3ecf8e);
-    filter: drop-shadow(0 0 14px rgba(62, 207, 142, 0.4));
+    background-image: linear-gradient(90deg, #9fe2b9, #3fae7a);
+    filter: drop-shadow(0 0 14px rgba(63, 174, 122, 0.45));
   }
   .grad-blue {
-    background-image: linear-gradient(90deg, #a0c4ff, #4cc9f0);
-    filter: drop-shadow(0 0 14px rgba(76, 201, 240, 0.4));
+    background-image: linear-gradient(90deg, #a0c4ff, #5a8de0);
+    filter: drop-shadow(0 0 14px rgba(90, 141, 224, 0.45));
   }
   .grad-amber {
-    background-image: linear-gradient(90deg, #ffd9a0, #f0913a);
+    background-image: linear-gradient(90deg, #ffc46b, #f0913a);
     filter: drop-shadow(0 0 14px rgba(240, 145, 58, 0.45));
+  }
+  .chip-on-art {
+    box-shadow:
+      0 0 0 3px rgba(10, 8, 14, 0.32),
+      0 4px 12px rgba(0, 0, 0, 0.38);
   }
   /* iOS-switch 51x31, pastel-pink */
   .switch {
@@ -203,20 +229,20 @@
   }
   /* веер обложек */
   .fan {
-    @apply relative;
-    height: 108px;
+    @apply relative mx-auto;
+    height: 118px;
   }
   .fan-img {
     @apply absolute rounded-btn border-2 border-white/20 object-cover shadow-card transition-[transform,left] duration-300;
-    width: 76px;
-    height: 100px;
-    left: calc(var(--i) * 26px);
+    width: 86px;
+    height: 110px;
+    left: calc(var(--i) * 30px);
     top: calc(var(--i) * 2px);
     transform: rotate(var(--rot));
   }
   .group:hover .fan-img {
     transform: rotate(calc(var(--rot) * 1.8)) translateY(-6px);
-    left: calc(var(--i) * 34px);
+    left: calc(var(--i) * 36px);
   }
   /* волны (3 слоя, bob 10s). Ширина 300 % и путь из трёх периодов: сдвиг на треть
      ширины равен ровно одному периоду, а края слоя всегда за пределами карточки —
@@ -386,8 +412,8 @@
     border-radius: 2px;
     background-image: linear-gradient(
       90deg,
-      var(--tone, #ffffff) 0%,
-      color-mix(in srgb, var(--tone, #ffffff) 40%, transparent) 55%,
+      rgba(255, 255, 255, 0.16) 0%,
+      rgba(255, 255, 255, 0.04) 55%,
       transparent 100%
     );
   }
@@ -396,6 +422,18 @@
   }
   .bar-fill {
     @apply h-full rounded-full bg-gradient-to-r from-pastel-amber via-[#F0A95C] to-pastel-pink;
+  }
+  /* Превышение прогресса поверх обычной шкалы: 100%+50% → ещё 50% ширины.
+     Карамельная штриховка и граница показывают второй слой, а не глюк. */
+  .bar-over {
+    @apply absolute inset-y-0 left-0 rounded-full;
+    background-color: #f0a95c;
+    background-image: repeating-linear-gradient(
+      135deg,
+      rgba(120, 67, 15, 0.25) 0 3px,
+      transparent 3px 8px
+    );
+    border-right: 2px solid #a85f21;
   }
   .nav-link {
     @apply relative whitespace-nowrap rounded-btn px-2.5 py-2 font-display text-sm font-bold text-ink-dim transition-colors hover:text-ink;
@@ -473,11 +511,24 @@
     @apply relative rounded-card rounded-bl-sm border border-pastel-pink/25 bg-pastel-pink/10 p-3 text-sm leading-relaxed text-ink;
   }
   .skull {
-    /* Просто белые черепа без свечения: гало вокруг них читалась как грязь
-       (замечание владельца 11.11.2026). */
-    @apply text-base leading-none;
-    color: #ffffff;
+    @apply text-sm leading-none;
   }
+}
+
+/* Классы черепов собираются динамически (`skull-tone-${tier}`), поэтому
+   Tailwind не видит их как литералы и выбрасывает из @layer. Правила — вне слоя. */
+.skull-tone-low {
+  color: #a89f96;
+}
+.skull-tone-mid {
+  color: #f0a95c;
+}
+.skull-tone-high {
+  color: #e85d5d;
+  filter: drop-shadow(0 0 4px rgba(232, 93, 93, 0.3));
+}
+.skull-empty {
+  color: rgba(255, 255, 255, 0.12);
 }
 
 @keyframes catchSpring {
@@ -550,6 +601,16 @@
     transform: translateX(0);
   }
 }
+/* Перестановка сетки при открытии панели: короткое проявление вместо
+   рывка. Ширину не анимируем — карточки при этом раздуваются. */
+@keyframes peekShiftIn {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
 @keyframes shineSlide {
   0% {
     left: -15%;
@@ -578,7 +639,8 @@
   .wave-bob,
   .drawer,
   .logo-flip,
-  .bar-shine::after {
+  .bar-shine::after,
+  [data-peek-shift] {
     animation: none !important;
   }
   .btn-primary:hover,
@@ -586,4 +648,82 @@
   .soc:hover {
     transform: none !important;
   }
+  .peek-panel {
+    animation: none !important;
+  }
+}
+
+/* ── Быстрый просмотр игры (30.11.2026) ──
+   Панель справа начинается под липкой строкой фильтров (её низ GameModal
+   читает с [data-catalog-toolbar]); заголовок и фильтры остаются во всю
+   ширину, как были. Влево уезжает только список карточек — он помечен
+   data-peek-shift, иначе карточки уходили бы под панель.
+   Ширина панели живёт в одном месте: --peek-w читают и она, и сдвиг. */
+:root {
+  --peek-w: 400px;
+  --peek-top: 0px;
+  /* низ липкой строки в момент, когда она прилипла к шапке */
+  --peek-stuck: 0px;
+  /* зазор под строкой фильтров: панель не приклеена к поиску. Полный
+     просвет больше: к нему добавляется нижний отступ самой полосы (8 px). */
+  --peek-gap: 8px;
+}
+@media (min-width: 1024px) {
+  :root {
+    --peek-w: 460px;
+  }
+}
+@media (min-width: 640px) {
+  /* Сдвиг влево: колонок становится меньше, и карточки переставляются одним
+     кадром. Плавно анимировать max-width нельзя — при сужении карточки
+     сначала раздуваются (4 колонки на всю ширину), потом сжимаются: это и
+     читалось как рывок (замер 30.11.2026: 300 → 405 → 279 px). Поэтому
+     перестановка мгновенная, а смягчает её короткое проявление сетки. */
+  body.peek-open [data-peek-shift] {
+    animation: peekShiftIn 0.2s ease-out both;
+  }
+  /* Сдвиг влево на ширину панели. К 100 % добавляется поле, которое остаётся
+     справа от центрированной колонки (max-w-7xl = 1280 px), — иначе между
+     карточками и панелью зияло 96 px (замечание владельца 30.11.2026). */
+  body.peek-open [data-peek-shift] {
+    max-width: calc(
+      100% - var(--peek-w) + max(0px, (100vw - 1280px) / 2)
+    );
+  }
+  /* С открытой панелью колонок меньше: четыре карточки в суженном списке
+     становились мелкими (слово владельца 30.11.2026). Держим ширину карточки
+     около 250 px: 1 колонка на планшете, 2 на 1024–1279, 3 — на широком. */
+  body.peek-open .catalog-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* Страницы без пометки (подборка, игра) — сдвигаем весь основной блок:
+     там нет липкой строки, и другого якоря для сдвига нет. */
+  body.peek-open main:not(:has([data-peek-shift])) {
+    padding-right: var(--peek-w);
+  }
+}
+@media (min-width: 1024px) {
+  body.peek-open .catalog-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1280px) {
+  body.peek-open .catalog-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.peek-panel {
+  top: calc(var(--peek-top) + var(--peek-gap));
+  /* Высота — по содержимому, но не больше экрана: у короткой игры панель
+     заканчивается сразу за кнопкой, а не тянется до низа пустотой.
+     Длинная упирается в потолок и прокручивается внутри. */
+  max-height: calc(100dvh - var(--peek-top) - var(--peek-gap) * 2);
+  animation: drawerIn 0.22s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+/* Строка фильтров прилипла к шапке — панель встаёт на постоянную высоту и
+   дальше не двигается: не наезжает на фильтры и не висит пустотой. */
+body.peek-stuck .peek-panel {
+  position: fixed;
+  top: calc(var(--peek-stuck) + var(--peek-gap));
+  max-height: calc(100dvh - var(--peek-stuck) - var(--peek-gap) * 2);
 }

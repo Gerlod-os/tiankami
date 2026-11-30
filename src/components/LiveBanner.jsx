@@ -1,45 +1,40 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { FaTwitch } from "react-icons/fa";
 import { BRAND } from "../config/branding";
-import { safeGet, safeSet } from "../utils/storage";
-import { afterLoad } from "../utils/idle";
+import { formatUptime } from "../utils/date";
+import {
+  LIVE_TTL,
+  liveStatus,
+  refreshLive,
+  subscribeLive,
+} from "../utils/twitchLive";
 
-const KEY = "tiankami_twitch_status";
-const TTL = 5 * 60 * 1000;
-
-// Стримерская LIVE-плашка: появляется, когда Тиан в эфире (кэш 5 мин).
+// Стримерская LIVE-плашка: появляется, когда Тиан в эфире. Проверка общая
+// с шапкой (utils/twitchLive.js) — раз в 5 минут, ответ переживает переходы.
 export function LiveBanner() {
   const [live, setLive] = useState(null);
 
+  useLayoutEffect(() => {
+    const s = liveStatus();
+    if (s?.live) setLive(s);
+    return subscribeLive((next) => setLive(next?.live ? next : null));
+  }, []);
+
   useEffect(() => {
     let alive = true;
-    const stop = afterLoad(
-      () => {
-        (async () => {
-          const cached = safeGet(KEY);
-          if (cached && Date.now() - cached.ts < TTL) {
-            if (alive) setLive(cached.live ? cached : null);
-            return;
-          }
-          try {
-            const res = await fetch(`https://decapi.me/twitch/uptime/${BRAND.twitchLogin}`);
-            const text = (await res.text()).trim();
-            // Пустой ответ — это не эфир. Раньше регулярка на пустой строке
-            // не срабатывала, и плашка показывала LIVE при пустом 200
-            // (проверка 18.11.2026).
-            const next = { ts: Date.now(), live: text.length > 0 && !/offline|unknown|error/i.test(text), text };
-            safeSet(KEY, next);
-            if (alive) setLive(next.live ? next : null);
-          } catch {
-            if (alive) setLive(null);
-          }
-        })();
-      },
-      { interaction: true }
-    );
+    // Сразу, не откладывая до загрузки: плашка нужна в первом экране.
+    refreshLive().then((s) => {
+      if (alive && s?.live) setLive(s);
+    });
+    const timer = setInterval(refreshLive, LIVE_TTL);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refreshLive();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       alive = false;
-      stop();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
 
@@ -57,7 +52,7 @@ export function LiveBanner() {
         <span className="relative inline-flex h-3 w-3 rounded-full bg-red-500" />
       </span>
       <span className="min-w-0 flex-1 truncate font-display font-extrabold text-ink">
-        Тиан В ЭФИРЕ {live.text ? `уже ${live.text}` : ""} — идём умирать в рогалики!
+        Тиан В ЭФИРЕ {live.text ? `уже ${formatUptime(live.text)}` : ""} — идём умирать в рогалики!
       </span>
       <span className="btn-primary !px-3 !py-1.5 text-xs">
         <FaTwitch /> Смотреть

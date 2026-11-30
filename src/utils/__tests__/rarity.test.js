@@ -22,56 +22,70 @@ const collections = [
 
 describe("computeRarities", () => {
   const games = [
-    G("hades", "Hades", 10, 300),
-    G("balatro", "Balatro", 10, 500),
-    G("sots", "Slay the Spire", 10, 1000),
-    G("dd", "Darkest Dungeon", 10, 100),
     G("mc", "Monster Train", 9, 50),
     G("brotato", "Brotato", 7, 20),
     G("six", "Шестёрка", 6, 8),
     G("five", "Пятёрка", 5, 4),
     G("weak", "Слабая игра", 4, 3),
+    G("bad", "Плохая игра", 2, 2),
   ];
   const { bySlug } = computeRarities(games, collections);
 
-  test("mythic — топ-3 по часам среди 10/10", () => {
-    expect(bySlug["sots"]).toBe("mythic");
-    expect(bySlug["balatro"]).toBe("mythic");
-    expect(bySlug["hades"]).toBe("mythic");
-    expect(bySlug["dd"]).not.toBe("mythic");
+  // 11 игр с оценкой 10: десять уходят в мифики, одна остаётся золотой.
+  const rated10 = Array.from({ length: 11 }, (_, i) =>
+    G(`t${i}`, `Игра ${String(i).padStart(2, "0")}`, 10, (i + 1) * 10)
+  );
+
+  test("mythic — ровно топ-10 по часам среди 10/10", () => {
+    const { bySlug: b, mythicSlugs } = computeRarities(rated10, []);
+    expect(mythicSlugs.size).toBe(10);
+    expect(b["t0"]).toBe("perfect");
+    expect(b["t10"]).toBe("mythic");
   });
-  test("legendary — золотой список (если не mythic)", () => {
-    // Hades и mythic и в золотом — mythic старше; проверим не-mythic легенду
-    const { bySlug: b2 } = computeRarities(
-      [G("h2", "Hades", 8, 5)],
-      collections
+
+  test("при равных часах порядок по названию", () => {
+    const tied = Array.from({ length: 11 }, (_, i) =>
+      G(`t${i}`, `Game ${String.fromCharCode(65 + i)}`, 10, 5)
     );
-    expect(b2["h2"]).toBe("legendary");
+    const { mythicSlugs } = computeRarities(tied, []);
+    expect(mythicSlugs.size).toBe(10);
+    expect(mythicSlugs.has("t0")).toBe(true);
+    expect(mythicSlugs.has("t10")).toBe(false);
   });
-  test("perfect — 10/10 вне топ-3 по часам, а не epic", () => {
-    // Владелец 11.11.2026: все игры с максимальной оценкой получают золотое яйцо.
-    // dd — 10/10, но по часам не в топ-3, значит не mythic.
-    expect(bySlug["dd"]).toBe("perfect");
+
+  test("legendary — золотой список с оценкой 10 не зависит от оценки", () => {
+    const withGold = [G("gold", "Hades", 10, 1), ...rated10];
+    const { bySlug: b } = computeRarities(withGold, collections);
+    expect(b["gold"]).toBe("legendary");
   });
+
+  test("perfect — 10/10 вне топ-10 и не из золотого списка", () => {
+    const { bySlug: b } = computeRarities(rated10, []);
+    expect(b["t0"]).toBe("perfect");
+  });
+
   test("золотой список с оценкой ниже 10 остаётся legendary", () => {
-    const { bySlug: b2 } = computeRarities(
-      [G("h2", "Hades", 8, 5)],
-      collections
-    );
-    expect(b2["h2"]).toBe("legendary");
+    const { bySlug: b } = computeRarities([G("h2", "Hades", 8, 5)], collections);
+    expect(b["h2"]).toBe("legendary");
   });
+
   test("epic при оценке >= 9", () => {
     expect(bySlug["mc"]).toBe("epic");
   });
   test("rare при оценке >= 7", () => {
     expect(bySlug["brotato"]).toBe("rare");
   });
-  test("normal — белое яйцо за 5–6 (слово владельца 12.11.2026)", () => {
+  test("normal — белое яйцо за 5–6", () => {
     expect(bySlug["six"]).toBe("normal");
     expect(bySlug["five"]).toBe("normal");
   });
-  test("common — только ниже 5", () => {
+  test("common — только оценка 4", () => {
     expect(bySlug["weak"]).toBe("common");
+  });
+  test("broken — разбитое яйцо за оценку 1–3", () => {
+    expect(bySlug["bad"]).toBe("broken");
+    expect(computeRarities([G("x", "X", 1, 0)], [])["bySlug"]["x"]).toBe("broken");
+    expect(computeRarities([G("x", "X", 3, 0)], [])["bySlug"]["x"]).toBe("broken");
   });
 });
 

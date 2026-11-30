@@ -1,5 +1,5 @@
 import { FaTwitch, FaYoutube, FaDiscord } from "react-icons/fa";
-import { FiCalendar, FiMessageSquare, FiAward } from "react-icons/fi";
+import { FiCalendar, FiAward } from "react-icons/fi";
 import { FaGamepad } from "react-icons/fa";
 import { Link } from "react-router-dom";
 import { BRAND } from "../config/branding";
@@ -14,7 +14,7 @@ export function AboutPage() {
   });
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8">
+    <div className="space-y-8">
       <section className="card overflow-hidden">
         {/* Баннер канала вместо плашки с Сайтамой: владелец прислал картинку
             11.11.2026 и попросил «закинуть, только отредактируй как надо».
@@ -102,20 +102,12 @@ export function AboutPage() {
               <a className="about-cta text-sm" href={BRAND.links.twitch} target="_blank" rel="noopener noreferrer">
                 <FaTwitch /> Подписаться на Twitch
               </a>
-              <a className="about-cta-ghost text-sm" href={BRAND.links.youtube} target="_blank" rel="noopener noreferrer">
+              <a className="about-cta-ghost about-youtube text-sm" href={BRAND.links.youtube} target="_blank" rel="noopener noreferrer">
                 <FaYoutube /> YouTube
               </a>
-              <a className="about-cta-ghost text-sm" href={BRAND.links.discord} target="_blank" rel="noopener noreferrer">
+              <a className="about-cta-ghost about-discord text-sm" href={BRAND.links.discord} target="_blank" rel="noopener noreferrer">
                 <FaDiscord /> Discord
               </a>
-            </div>
-            <div className="mt-6 rounded-card border border-pastel-purple/25 bg-pastel-purple/10 p-4">
-              <div className="flex items-center gap-2 font-display font-extrabold text-pastel-purple">
-                <FiMessageSquare /> MEME ALERTS
-              </div>
-              <p className="mt-1 text-sm text-ink-dim">
-                Отправь мемас на стрим — заходи в Discord и кидай в специальное место!
-              </p>
             </div>
           </div>
           <img
@@ -123,7 +115,7 @@ export function AboutPage() {
             alt="Кроассан обнимает копилку"
             width={900}
             height={501}
-            className="w-full max-w-[280px] rotate-2 justify-self-center transition-transform hover:rotate-0 drop-shadow-[0_14px_28px_rgba(0,0,0,.5)]"
+            className="w-full max-w-[280px] rotate-2 justify-self-center self-center transition-transform hover:rotate-0 drop-shadow-[0_14px_28px_rgba(0,0,0,.5)] md:justify-self-end"
             loading="lazy"
           />
         </div>

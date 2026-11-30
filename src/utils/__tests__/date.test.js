@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import { parseRuDate, formatRuDate, normalizeDateCell, formatRuDateLong } from "../date.js";
+import { parseRuDate, formatRuDate, normalizeDateCell, formatRuDateLong, formatUptime } from "../date.js";
 
 describe("parseRuDate", () => {
   test("DD.MM.YYYY", () => {
@@ -70,5 +70,20 @@ describe("formatRuDateLong", () => {
   });
   test("пустая дата — пустая строка", () => {
     expect(formatRuDateLong(null)).toBe("");
+  });
+});
+
+describe("formatUptime", () => {
+  test("часы и минуты по-русски", () => {
+    expect(formatUptime("4 hours, 35 minutes, 29 seconds")).toBe("4 ч 35 мин");
+    expect(formatUptime("1 hour, 2 minutes")).toBe("1 ч 2 мин");
+  });
+  test("только минуты и секунды", () => {
+    expect(formatUptime("35 minutes, 29 seconds")).toBe("35 мин");
+    expect(formatUptime("29 seconds")).toBe("29 с");
+  });
+  test("непонятную строку оставляет как есть", () => {
+    expect(formatUptime("offline")).toBe("offline");
+    expect(formatUptime("")).toBe("");
   });
 });

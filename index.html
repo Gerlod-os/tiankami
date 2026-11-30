@@ -24,6 +24,28 @@
          tiankami.vercel.app — при dev-сервере они и уходили в разметку. -->
     <meta name="twitter:card" content="summary_large_image" />
     <!--ssr-head-->
+    <!-- Эфир: запрос уходит вместе с разметкой, а не после загрузки React.
+         Без этого плашка показывала «Twitch» 1,1 с и только потом «LIVE»
+         (замер 30.11.2026). Источник — api.ivr.fi: в браузере 285 мс против
+         805 мс у decapi.me. Логин тот же, что BRAND.twitchLogin. -->
+    <link rel="preconnect" href="https://api.ivr.fi" crossorigin />
+    <script>
+      window.__tkLive = fetch(
+        "https://api.ivr.fi/v2/twitch/user?login=tiankami"
+      )
+        .then(function (r) {
+          return r.ok ? r.json() : null;
+        })
+        .then(function (j) {
+          window.__tkLiveData = j;
+          window.__tkLiveAt = Date.now();
+          return j;
+        })
+        .catch(function () {
+          window.__tkLiveData = null;
+          return null;
+        });
+    </script>
   </head>
   <body>
     <div id="root"></div>

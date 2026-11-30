@@ -1,31 +1,35 @@
-import { useId, useRef, useState } from "react";
+import { useId } from "react";
 import { createPortal } from "react-dom";
 import { RARITY_META } from "../utils/rarity";
+import { eggHint } from "../utils/eggHints";
+import { useEggHintMode } from "../utils/eggHintMode";
+import { useAnchoredTip } from "../utils/useAnchoredTip";
 
-export function RarityEgg({ rarity = "common", size = 22, className = "" }) {
+export function RarityEgg({ rarity = "common", size = 22, className = "", rating = null }) {
   const uid = useId().replace(/:/g, "");
   const meta = RARITY_META[rarity] || RARITY_META.common;
   const c = meta.color;
-  const anchorRef = useRef(null);
-  const [tip, setTip] = useState(null);
-
-  // Подсказка живёт в портале и позиционируется от яйца: карточки, модалка и
-  // списки обрезают `absolute`-подсказку своим overflow, и она резалась по краю
-  // (замечено владельцем 18.10.2026). Прижимаем к краям окна, чтобы не уезжала.
-  const TIP_W = 176;
-  const GAP = 8;
-  const showTip = () => {
-    const el = anchorRef.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    const x = Math.max(GAP, Math.min(r.left + r.width / 2 - TIP_W / 2, window.innerWidth - TIP_W - GAP));
-    const above = r.top > 130;
-    setTip({ x, y: above ? r.top - GAP : r.bottom + GAP, above });
-  };
-  const hideTip = () => setTip(null);
+  const hintMode = useEggHintMode();
+  const hintText = eggHint(rarity, hintMode, rating);
+  // Позиционирование подсказки общее с подсказкой тега (useAnchoredTip).
+  const {
+    anchorRef,
+    open: tip,
+    pos: tipPos,
+    show: showTip,
+    hide: hideTip,
+  } = useAnchoredTip({ width: 224, aboveAt: 130 });
 
   const renderDefs = () => {
     switch (rarity) {
+      case "broken":
+        return (
+          <radialGradient id={`eg${uid}`} cx="35%" cy="30%" r="80%">
+            <stop offset="0%" stopColor="#9e968d" stopOpacity="0.7" />
+            <stop offset="45%" stopColor="#6d645c" />
+            <stop offset="100%" stopColor="#3a352f" />
+          </radialGradient>
+        );
       case "common":
         return (
           <radialGradient id={`eg${uid}`} cx="35%" cy="30%" r="80%">
@@ -133,6 +137,20 @@ export function RarityEgg({ rarity = "common", size = 22, className = "" }) {
     const shell = `url(#eg${uid})`;
     const EGG = "M32 3 C 19 3 8 22 8 38 C 8 53 19 61 32 61 C 45 61 56 53 56 38 C 56 22 45 3 32 3 Z";
     switch (rarity) {
+      case "broken":
+        return (
+          <>
+            <path d={EGG} fill={shell} stroke="#5c5650" strokeWidth="1.5" />
+            <path
+              d="M22 12 L29 25 L23 33 L34 41 L28 55"
+              fill="none"
+              stroke="#2b2724"
+              strokeWidth="2.6"
+              strokeLinejoin="round"
+            />
+            <path d="M43 17 L54 22 L50 30 L42 24 Z" fill="#1a1a24" />
+          </>
+        );
       case "common":
         return <path d={EGG} fill={shell} stroke="#6a6058" strokeWidth="1.5" />;
       case "normal":
@@ -191,7 +209,7 @@ export function RarityEgg({ rarity = "common", size = 22, className = "" }) {
         role="img"
         style={{
           filter:
-            rarity === "common"
+            rarity === "common" || rarity === "broken"
               ? undefined
               : `drop-shadow(0 0 ${rarity === "mythic" ? 8 : 5}px ${c})`,
         }}
@@ -199,22 +217,22 @@ export function RarityEgg({ rarity = "common", size = 22, className = "" }) {
         <defs>{renderDefs()}</defs>
         {renderBody()}
       </svg>
-      {tip &&
+      {tip && tipPos &&
         typeof document !== "undefined" &&
         createPortal(
           <span
-            className="egg-tip pointer-events-none fixed z-[80] w-44 rounded-btn border border-white/10 bg-night-900/95 p-2 text-center shadow-card"
+            className="egg-tip pointer-events-none fixed z-[80] w-56 rounded-btn border border-white/10 bg-night-900/95 p-2 text-center shadow-card"
             style={{
-              left: tip.x,
-              top: tip.y,
-              transform: tip.above ? "translateY(-100%)" : "none",
+              left: tipPos.x,
+              top: tipPos.y,
+              transform: tipPos.above ? "translateY(-100%)" : "none",
             }}
           >
             <span className="block font-display text-xs font-extrabold" style={{ color: c }}>
               {meta.ru}
             </span>
-            <span className="mt-0.5 block text-xs leading-snug text-ink-dim">
-              {meta.desc}
+            <span className="mt-0.5 block whitespace-pre-line text-xs leading-snug text-ink-dim">
+              {hintText}
             </span>
           </span>,
           document.body,

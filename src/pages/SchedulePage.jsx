@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { FiClock, FiCalendar, FiZap, FiTrendingUp } from "react-icons/fi";
 import { FaTwitch } from "react-icons/fa";
 import { useData } from "../components/DataProvider";
+import { LiveBanner } from "../components/LiveBanner";
 import { parseRuDate, todayUTC, formatRuDate, formatRuDateLong } from "../utils/date";
 import { buildDate } from "../utils/loadData";
 import { splitSchedule, useMoscowTime } from "../utils/schedule";
@@ -103,9 +104,10 @@ export function SchedulePage() {
   const next = upcoming[0];
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8">
+    <div className="space-y-8">
+      <LiveBanner />
       <div>
-        <h1 className="t-h1 min-h-[2lh] md:min-h-0">
+        <h1 className="t-h1">
           <span className="h-marker">Расписание</span> <span className="section-accent">стримов</span>
         </h1>
         <p className="mt-2 text-sm text-ink-dim">
@@ -120,10 +122,15 @@ export function SchedulePage() {
       {next ? (
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-display text-lg font-extrabold text-ink">
+            <h2 className="flex items-center gap-2 font-display text-lg font-extrabold text-ink">
+              {next.date === todayRu && nowMsk && nowMsk >= next.time && nowMsk < (next.endTime || "23:59") ? (
+                <FiTrendingUp aria-hidden="true" />
+              ) : (
+                <FiZap aria-hidden="true" />
+              )}
               {next.date === todayRu && nowMsk && nowMsk >= next.time && nowMsk < (next.endTime || "23:59")
-                ? <FiTrendingUp className="inline" aria-hidden="true" />
-                : <FiZap className="inline" aria-hidden="true" />}
+                ? "Сейчас в эфире"
+                : "Ближайший стрим"}
             </h2>
             <button type="button" className="btn-ghost !px-3 !py-1.5 text-xs" onClick={() => addToCalendar(next)}>
               <FiCalendar /> В календарь
@@ -133,6 +140,9 @@ export function SchedulePage() {
         </section>
       ) : (
         <div className="card p-8 text-center">
+          <h2 className="mb-2 flex items-center justify-center gap-2 font-display text-lg font-extrabold text-ink">
+            <FiZap aria-hidden="true" /> Ближайший стрим
+          </h2>
           <p className="font-display text-lg font-extrabold text-ink">
             Ближайших стримов пока нет
           </p>
@@ -186,10 +196,10 @@ export function SchedulePage() {
                     <span className="font-display text-sm font-extrabold text-ink">
                       {formatRuDateLong(parseRuDate(s.date)).split(",")[0]}
                     </span>
-                    <span className="font-display text-sm font-bold text-ink-dim">
+                    <span className="font-display text-sm font-bold text-ink">
                       {s.date.slice(0, 5)}
                     </span>
-                    <span className="text-xs tabular-nums text-ink-dim">
+                    <span className="text-xs font-semibold tabular-nums text-ink">
                       {s.time}
                       {s.endTime ? `–${s.endTime}` : ""} МСК
                     </span>
@@ -198,7 +208,7 @@ export function SchedulePage() {
                     {s.game}
                   </span>
                   {s.category && (
-                    <span className="text-xs text-ink-faint">{s.category}</span>
+                    <span className="text-xs text-ink-dim">{s.category}</span>
                   )}
                 </a>
               </li>
@@ -207,7 +217,7 @@ export function SchedulePage() {
         </section>
       )}
 
-      <p className="text-center text-xs text-ink-faint">
+      <p className="text-center text-xs text-ink-dim">
         <FiCalendar className="inline" /> Все анонсы и изменения — в соцсетях канала.
       </p>
     </div>

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { FiArrowRight, FiStar } from "react-icons/fi";
 import { useData } from "./DataProvider";
 import { RarityEgg } from "./RarityEgg";
+import { StatusHint } from "./StatusHint";
 import { statusMeta, ratingColor } from "../utils/statusMeta";
 import { parseNum } from "../utils/normalize";
 import { moodOf } from "../utils/recommend";
@@ -114,7 +115,7 @@ export function CatchOfDay() {
 
   return (
     <section
-      className="card relative overflow-hidden border-pastel-blue/20"
+      className="card relative overflow-hidden border-white/10"
       aria-label="Улов дня"
     >
       {/* Три слоя волн — уже были в дизайн-системе */}
@@ -123,17 +124,17 @@ export function CatchOfDay() {
         aria-hidden="true"
       >
         <svg className="wave-l1" viewBox="0 0 1800 100" preserveAspectRatio="none">
-          <path d="M0 55 Q150 15 300 55 T600 55 T900 55 T1200 55 T1500 55 T1800 55 V100 H0Z" fill="#123a6b" opacity=".55" />
+          <path d="M0 55 Q150 15 300 55 T600 55 T900 55 T1200 55 T1500 55 T1800 55 V100 H0Z" fill="#1e2a31" opacity=".7" />
         </svg>
         <svg className="wave-l2" viewBox="0 0 1800 100" preserveAspectRatio="none">
-          <path d="M0 65 Q150 35 300 65 T600 65 T900 65 T1200 65 T1500 65 T1800 65 V100 H0Z" fill="#2a6fb0" opacity=".4" />
+          <path d="M0 65 Q150 35 300 65 T600 65 T900 65 T1200 65 T1500 65 T1800 65 V100 H0Z" fill="#2b3b44" opacity=".55" />
         </svg>
         <svg className="wave-l3" viewBox="0 0 1800 100" preserveAspectRatio="none">
           {/* Три периода по 600 единиц на ширине 300 %: сдвиг на треть ширины —
               ровно один период, половины кадра совпадают, а края слоя всегда
               за пределами карточки. Прежний путь (300 + 600 + 300) давал разные
               половины — раз в 8 с волна прыгала. */}
-          <path d="M0 75 Q150 50 300 75 T600 75 T900 75 T1200 75 T1500 75 T1800 75 V100 H0Z" fill="#A0C4FF" opacity=".3" />
+          <path d="M0 75 Q150 50 300 75 T600 75 T900 75 T1200 75 T1500 75 T1800 75 V100 H0Z" fill="#5c6f78" opacity=".25" />
         </svg>
       </div>
 
@@ -159,12 +160,16 @@ export function CatchOfDay() {
                   ? "Придти завтра"
                   : "Поймать случайную игру"}
             </button>
+            {/* shrink-0: ширина 112 px в любом состоянии. Без него картинка
+                сжималась в тесной строке — кнопка «Поймать случайную игру»
+                шире, чем «Придти завтра», и при ловле маскот менял размер
+                (замечание владельца 30.11.2026). */}
             <img
               src={MASCOTS.fisher}
               alt="Сайтама-рыбак с удочкой"
               width={700}
               height={700}
-              className="hidden w-28 drop-shadow-[0_6px_16px_rgba(0,0,0,.5)] sm:block"
+              className="hidden w-28 shrink-0 drop-shadow-[0_6px_16px_rgba(0,0,0,.5)] sm:block"
               loading="lazy"
             />
           </div>
@@ -207,6 +212,7 @@ export function CatchOfDay() {
                 <span className="absolute left-2 top-2">
                   <RarityEgg
                     rarity={bySlug?.[caught.slug] || "common"}
+                    rating={caught.rating}
                     size={40}
                   />
                 </span>
@@ -235,14 +241,17 @@ export function CatchOfDay() {
                     {caught.genre || "Рогалик"}
                     {caught.setting ? ` · ${caught.setting}` : ""}
                   </span>
-                  <span className={statusMeta(caught.status).cls + " chip"}>
+                  <StatusHint
+                    status={caught.status}
+                    className={statusMeta(caught.status).cls + " chip"}
+                  >
                     {(() => {
                       const m = statusMeta(caught.status);
                       const I = m.icon;
                       return I ? <I className="shrink-0" aria-hidden="true" /> : null;
                     })()}{" "}
                     {caught.status}
-                  </span>
+                  </StatusHint>
                 </div>
                 <Link
                   to={`/catalog/${caught.slug}`}

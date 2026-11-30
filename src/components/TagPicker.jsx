@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { FiCheck, FiChevronDown, FiSearch, FiTag, FiX } from "react-icons/fi";
+import { FiCheck, FiChevronDown, FiHelpCircle, FiSearch, FiTag, FiX } from "react-icons/fi";
+import { TagHint } from "./TagHint";
+import { tagDescription } from "../utils/tagDescriptions";
 
 // Выбор тегов: кнопка в панели фильтров + выпадающий список с поиском.
 // Список живёт порталом в body: панель фильтров скроллится и обрезает
@@ -147,8 +149,9 @@ export function TagPicker({ items, selected, onToggle, onClear, max = 5 }) {
               {list.map(({ tag, count }) => {
                 const on = selected.has(tag);
                 const off = !on && full;
+                const desc = tagDescription(tag);
                 return (
-                  <li key={tag}>
+                  <li key={tag} className="flex items-center gap-0.5">
                     <button
                       type="button"
                       role="option"
@@ -156,7 +159,7 @@ export function TagPicker({ items, selected, onToggle, onClear, max = 5 }) {
                       disabled={off}
                       onClick={() => onToggle(tag)}
                       className={
-                        "flex w-full items-center gap-2 rounded-btn px-2 py-1.5 text-left text-xs transition " +
+                        "flex min-w-0 flex-1 items-center gap-2 rounded-btn py-1.5 pl-2 text-left text-xs transition " +
                         (off
                           ? "cursor-not-allowed text-ink-faint opacity-50"
                           : on
@@ -177,6 +180,18 @@ export function TagPicker({ items, selected, onToggle, onClear, max = 5 }) {
                       <span className="min-w-0 flex-1 truncate">{tag}</span>
                       <span className="shrink-0 text-[11px] text-ink-faint">{count}</span>
                     </button>
+                    {desc && (
+                      <TagHint
+                        text={desc}
+                        side="right"
+                        delay={300}
+                        anchorRef={panelRef}
+                        ariaLabel={`Описание тега ${tag}`}
+                        className="shrink-0 rounded p-1.5 text-ink-faint transition hover:bg-white/5 hover:text-ink"
+                      >
+                        <FiHelpCircle aria-hidden="true" />
+                      </TagHint>
+                    )}
                   </li>
                 );
               })}

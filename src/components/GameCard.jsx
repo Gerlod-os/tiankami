@@ -1,13 +1,15 @@
 import { memo, useCallback, useState } from "react";
 import { Link } from "react-router-dom";
 import { FiClock, FiEye, FiStar } from "react-icons/fi";
-import { FaSkull } from "react-icons/fa";
 import { parseNum, hasMI } from "../utils/normalize";
 import { statusMeta, ratingColor } from "../utils/statusMeta";
 import { RARITY_GLOW } from "../utils/rarity";
 import { RarityEgg } from "./RarityEgg";
+import { SkullMeter } from "./SkullMeter";
+import { StatusHint } from "./StatusHint";
 import { MITrophy } from "./MITrophy";
 import { Highlight } from "./Highlight";
+import { keepCardInView } from "../utils/keepCardInView";
 
 // Единая карточка v4: яйцо редкости — всегда слева от названия, как в каталоге
 // (решение владельца 18.10.2026: один вид на всех страницах). Кубок МИ живёт
@@ -24,7 +26,6 @@ export const GameCard = memo(function GameCard({
   const meta = statusMeta(game.status);
   const rating = parseNum(game.rating);
   const cx = parseNum(game.complexity);
-  const skulls = cx >= 8 ? 3 : cx >= 5 ? 2 : cx >= 1 ? 1 : 0;
 
   // Клик по карточке открывает быстрый просмотр, но ссылка остаётся ссылкой:
   // в HTML живёт href (гейт внутренних ссылок и поисковики), а клик перехватываем.
@@ -39,23 +40,40 @@ export const GameCard = memo(function GameCard({
       if (openSlug && openSlug === game.slug) return;
       e.preventDefault();
       onQuickView(game);
+      // Панель забирает справа ширину, сетка переставляется с 4 колонок на 3 —
+      // карточка уезжает на другое место и может выйти за экран.
+      const card = e.currentTarget.closest("article");
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => keepCardInView(card));
+      });
     },
     [onQuickView, game, openSlug]
   );
 
   return (
     <article
-      className="card card-hover group relative flex animate-fadeUp flex-col"
+      // data-slug — чтобы найти карточку после перестановки сетки при
+      // открытии быстрого просмотра (utils/keepCardInView.js).
+      data-slug={game.slug}
+      // delay < 0 — карточка догружена прокруткой, а не пришла с первым
+      // экраном: анимацию появления ей не даём, иначе при скролле видно,
+      // как она проступает (слово владельца 30.11.2026).
+      className={
+        "card card-hover group relative flex flex-col" +
+        (delay < 0 ? "" : " animate-fadeUp")
+      }
       style={{
-        animationDelay: `${Math.min(delay, 20) * 0.05}s`,
+        animationDelay: `${Math.min(delay, 6) * 0.04}s`,
         ["--glow"]: RARITY_GLOW[rarity] || RARITY_GLOW.common,
       }}
     >
+      {/* Подсказки при наведении нет: браузерная плашка «… — быстрый
+          просмотр» закрывала обложку и ничего не объясняла (слово владельца
+          30.11.2026). Название для скринридера остаётся в aria-label. */}
       <Link
         to={`/catalog/${game.slug}`}
         onClick={quickOpen}
         className="relative block aspect-[2/1] overflow-hidden rounded-t-card bg-night-900"
-        title={onQuickView ? `${game.title} — быстрый просмотр` : game.title}
         aria-label={game.title}
       >
         {!broken && game.image ? (
@@ -64,7 +82,8 @@ export const GameCard = memo(function GameCard({
             alt={`Обложка ${game.title}`}
             width={460}
             height={215}
-            loading="lazy"
+            loading={delay < 8 ? "eager" : "lazy"}
+            fetchPriority={delay < 4 ? "high" : undefined}
             onError={() => setBroken(true)}
             className={"h-full w-full object-cover "}
           />
@@ -93,9 +112,9 @@ export const GameCard = memo(function GameCard({
             <span className={ratingColor(rating)}>{rating}/10</span>
           </span>
         )}
-        <span className={"chip absolute bottom-2 left-2 " + meta.cls}>
+        <StatusHint status={game.status} stopClick className={"chip chip-on-art absolute bottom-2 left-2 " + meta.cls}>
           {meta.icon && <meta.icon className="shrink-0" aria-hidden="true" />} {game.status || "—"}
-        </span>
+        </StatusHint>
       </Link>
 
       {/* Граница между обложкой и информацией: тонкая линия плюс мягкое
@@ -107,7 +126,7 @@ export const GameCard = memo(function GameCard({
             onClick={quickOpen}
             className="flex min-h-8 min-w-0 flex-1 items-center gap-2 font-display text-sm font-extrabold text-ink transition hover:text-pastel-pink sm:text-base"
           >
-            <RarityEgg rarity={rarity} size={18} className="shrink-0" />
+            <RarityEgg rarity={rarity} size={18} rating={game.rating} className="shrink-0" />
             <span className="line-clamp-1">
               <Highlight text={game.title} q={highlight} />
             </span>
@@ -121,7 +140,6 @@ export const GameCard = memo(function GameCard({
             <Link
               to="/mi"
               className="shrink-0 transition duration-200 hover:scale-110"
-              title="Игра участвовала в «Мастер Игорей» — открыть страницу МИ"
               aria-label="Участник «Мастер Игорей»"
             >
               <MITrophy size="md" />
@@ -140,13 +158,7 @@ export const GameCard = memo(function GameCard({
             <span className="flex items-center gap-1 whitespace-nowrap">
               <FiClock /> {parseNum(game.hours) || "—"} ч.
             </span>
-            {skulls > 0 && (
-              <span className="flex shrink-0 gap-0.5" title={`Сложность ${cx}/10`}>
-                {Array.from({ length: skulls }, (_, i) => (
-                  <FaSkull key={i} className="skull" aria-hidden="true" />
-                ))}
-              </span>
-            )}
+            {cx > 0 && <SkullMeter complexity={cx} className="text-sm" />}
           </span>
           {/* «Обзор» ведёт на страницу игры — владелец 11.11.2026 развёл два
               действия: клик по карточке — быстрый просмотр, «Обзор» — страница.
@@ -158,7 +170,7 @@ export const GameCard = memo(function GameCard({
             title={`Открыть страницу ${game.title}`}
             aria-label={`Открыть страницу ${game.title}`}
           >
-            <FiEye /> <span className="hidden sm:inline">Обзор</span>
+            <FiEye /> <span className="hidden sm:inline">Подробнее</span>
           </Link>
         </div>
       </div>

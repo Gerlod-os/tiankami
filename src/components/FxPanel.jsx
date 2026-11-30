@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { LuSparkles } from "react-icons/lu";
-import { safeGet, safeSet } from "../utils/storage";
+import { useFxEnabled } from "../utils/fx";
 import { afterLoad } from "../utils/idle";
 
-const KEY = "tiankami_fx_enabled";
 const COLORS = ["#FFB6C1", "#C9A0DC", "#A0C4FF", "#FFD9A0", "#9FE2B9"];
 const KONAMI = [
   "ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown",
@@ -16,23 +14,13 @@ const KONAMI = [
 // Перф-гард: адаптивное число частиц, запуск через afterLoad(300ms),
 // полное отключение при prefers-reduced-motion.
 export function FxPanel() {
-  // SSR-детерминировано: всегда true на первом рендере, сохранённый выбор
-  // применяется в эффекте — без hydration mismatch (Г1)
-  const [enabled, setEnabled] = useState(true);
+  // SSR-детерминировано: на первом рендере всегда true, сохранённый выбор
+  // применяется в эффекте — без hydration mismatch (Г1).
+  const [enabled] = useFxEnabled();
   const [toast, setToast] = useState(false);
   const canvasRef = useRef(null);
-  const booted = useRef(false);
 
   useEffect(() => {
-    if (!booted.current) {
-      booted.current = true;
-      const saved = safeGet(KEY);
-      if (saved === false) {
-        setEnabled(false);
-        return;
-      }
-    }
-    safeSet(KEY, enabled);
     if (!enabled) return undefined;
     const reduced =
       typeof window.matchMedia === "function" &&
@@ -213,21 +201,6 @@ export function FxPanel() {
           🥐 РЕЖИМ КРОАССАНА АКТИВИРОВАН! +100 к уюту
         </div>
       )}
-      <button
-        type="button"
-        onClick={() => setEnabled((v) => !v)}
-        title={enabled ? "Выключить эффекты" : "Включить уютные эффекты"}
-        aria-pressed={enabled}
-        aria-label="Переключить визуальные эффекты"
-        className={
-          "fixed bottom-4 right-4 z-40 flex h-12 w-12 items-center justify-center rounded-full border text-xl transition duration-300 " +
-          (enabled
-            ? "border-pastel-pink/50 bg-gradient-to-br from-pastel-pink/30 to-pastel-purple/30 text-pastel-pink shadow-glow-pink"
-            : "border-white/10 bg-night-600/80 text-ink-faint hover:text-ink")
-        }
-      >
-        <LuSparkles />
-      </button>
     </>
   );
 }

@@ -3,6 +3,7 @@ import { parseNum } from "./normalize.js";
 
 // Свечение карточки цветом редкости (hover)
 export const RARITY_GLOW = {
+  broken: "rgba(120,116,110,0.12)",
   common: "rgba(154,160,174,0.25)",
   // normal — белое яйцо за оценку 5–6 (слово владельца 12.11.2026)
   normal: "rgba(255,255,255,0.42)",
@@ -15,9 +16,14 @@ export const RARITY_GLOW = {
 };
 
 export const RARITY_META = {
+  broken: {
+    ru: "Разбитое",
+    desc: "Оценка 1–3: игры, которые Тиан не советует.",
+    color: "#8a8078",
+  },
   common: {
     ru: "Обычное",
-    desc: "Оценка ниже 5 — рогалик на вечер. Тиан попробовал, но звать не станет.",
+    desc: "Оценка 4: играбельный рогалик с недостатками.",
     color: "#9aa0ae",
   },
   // Белое яйцо за оценку 5–6 (слово владельца 12.11.2026: «игра норм»).
@@ -54,44 +60,62 @@ export const RARITY_META = {
   },
   mythic: {
     ru: "Мифическое",
-    desc: "10 из 10 и больше всех часов — три игры, в которые вложено больше всего времени.",
+    desc: "10 из 10 и больше всех часов — десять игр, в которые вложено больше всего времени.",
     color: "#9FE2B9",
   },
 };
 
-// Правила:
+// Порядок яиц для сортировки каталога: от лучшей редкости к худшей.
+export const RARITY_RANK = {
+  mythic: 8,
+  legendary: 7,
+  perfect: 6,
+  epic: 5,
+  rare: 4,
+  normal: 3,
+  common: 2,
+  broken: 1,
+};
+
+// Правила после правки владельца 30.11.2026:
+//  mythic    — топ-10 по часам среди 10/10 (радужное, выше золота)
+//  legendary — игры из «ЗОЛОТОЙ СПИСОК», независимо от оценки
 //  perfect   — оценка 10: золотое яйцо «заслужили максимальную оценку»
-//  mythic    — топ-3 по часам среди 10/10 (радужное, выше золота)
-//  legendary — игры из «ЗОЛОТОЙ СПИСОК»
 //  epic      — оценка >= 9
 //  rare      — оценка >= 7
-//  normal    — оценка 5–6: белое яйцо «норм» (слово владельца 12.11.2026)
-//  common    — остальные, ниже 5
+//  normal    — оценка 5–6: белое яйцо «норм»
+//  common    — оценка 4: играбельный рогалик с недостатками
+//  broken    — оценка 1–3: игры, которые Тиан не советует
 export function computeRarities(games, collections) {
   const goldenTitles = new Set();
   const gold = (collections || []).find((c) => /золотой список/i.test(c.name));
   gold?.games.forEach((g) => goldenTitles.add(String(g.name).toLowerCase()));
 
+  const rated10 = games.filter((g) => parseNum(g.rating) === 10);
   const mythicSlugs = new Set(
-    [...games]
-      .filter((g) => parseNum(g.rating) === 10)
-      .sort((a, b) => parseNum(b.hours) - parseNum(a.hours))
-      .slice(0, 3)
+    [...rated10]
+      .sort(
+        (a, b) =>
+          parseNum(b.hours) - parseNum(a.hours) ||
+          String(a.title).localeCompare(String(b.title))
+      )
+      .slice(0, Math.min(10, rated10.length))
       .map((g) => g.slug)
   );
 
   const bySlug = {};
   for (const g of games) {
     const rating = parseNum(g.rating);
-    let r = "common";
-    // Порядок важен: радужное (топ-3 по часам) старше золота, а золото
-    // за 10/10 старше «золотого списка» — у них разные подписи.
+    let r = "broken";
+    // Порядок важен: радужное старше золота, а «Золотой список» старше
+    // максимальной оценки — у них разные подписи.
     if (mythicSlugs.has(g.slug)) r = "mythic";
-    else if (rating === 10) r = "perfect";
     else if (goldenTitles.has(String(g.title).toLowerCase())) r = "legendary";
+    else if (rating === 10) r = "perfect";
     else if (rating >= 9) r = "epic";
     else if (rating >= 7) r = "rare";
     else if (rating >= 5) r = "normal";
+    else if (rating === 4) r = "common";
     bySlug[g.slug] = r;
   }
   return { bySlug, goldenTitles, mythicSlugs };

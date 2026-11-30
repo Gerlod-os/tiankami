@@ -80,3 +80,26 @@ export function normalizeDateCell(raw) {
   }
   return s;
 }
+
+/**
+ * Аптайм Twitch с decapi приходит по-английски: «4 hours, 35 minutes, 29 seconds».
+ * Переводим в «4 ч 35 мин». Непонятную строку отдаём как есть — лучше английский
+ * остаток, чем пустое место.
+ */
+export function formatUptime(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  const pick = (re) => {
+    const m = s.match(re);
+    return m ? Number(m[1]) : null;
+  };
+  const hours = pick(/(\d+)\s*hour/i);
+  const minutes = pick(/(\d+)\s*minute/i);
+  const seconds = pick(/(\d+)\s*second/i);
+  if (hours == null && minutes == null && seconds == null) return s;
+  const parts = [];
+  if (hours) parts.push(`${hours} ч`);
+  if (minutes) parts.push(`${minutes} мин`);
+  if (!hours && !minutes && seconds) parts.push(`${seconds} с`);
+  return parts.length ? parts.join(" ") : s;
+}

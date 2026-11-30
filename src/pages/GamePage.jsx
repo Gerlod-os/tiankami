@@ -10,11 +10,13 @@ import { GameDetails } from "../components/GameDetails";
 import { GameChips } from "../components/GameChips";
 import { GameCard } from "../components/GameCard";
 import { GameModal } from "../components/GameModal";
+import { TagHint } from "../components/TagHint";
 import { SITE_URL } from "../config/site.js";
 import { usePageMeta } from "../utils/usePageMeta";
 import { parseNum, isUrl } from "../utils/normalize";
 import { ratingColor } from "../utils/statusMeta";
 import { recommendSimilar } from "../utils/recommend";
+import { tagDescription } from "../utils/tagDescriptions";
 
 // Карусель «похожих» в стиле PlayStation: стрелки, клавиатура, глубина.
 // Круг: набор повторяется трижды, старт — в средней копии. У края средней копии
@@ -315,14 +317,16 @@ export function GamePage() {
                   .split(",")
                   .map((f) => f.trim())
                   .filter(Boolean)
-                  .map((f) => (
-                    <span
-                      key={f}
-                      className="chip border border-pastel-purple/30 bg-pastel-purple/10 px-3.5 py-1.5 text-sm text-pastel-purple"
-                    >
-                      {f}
-                    </span>
-                  ))}
+                  .map((f) => {
+                    const cls =
+                      "chip border border-pastel-purple/30 bg-pastel-purple/10 px-3.5 py-1.5 text-sm text-pastel-purple";
+                    const desc = tagDescription(f);
+                    return (
+                      <TagHint key={f} tag={f} text={desc || ""} className={cls}>
+                        {f}
+                      </TagHint>
+                    );
+                  })}
               </div>
             )}
 
@@ -340,7 +344,7 @@ export function GamePage() {
                   "font-display text-7xl font-black leading-none " +
                   ratingColor(game.rating)
                 }
-                style={{ textShadow: "0 0 34px rgba(160,196,255,0.35)" }}
+                style={{ textShadow: "0 0 34px rgba(255,217,160,0.35)" }}
               >
                 {parseNum(game.rating)}
               </div>

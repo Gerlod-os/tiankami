@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import {
   FaTwitch,
@@ -23,6 +24,8 @@ import { useData } from "./DataProvider";
 import { splitSchedule } from "../utils/schedule";
 import { formatRuDate, todayUTC } from "../utils/date";
 import { buildDate } from "../utils/loadData";
+import { useAnchoredTip } from "../utils/useAnchoredTip";
+import { toggleEggHintMode, useEggHintMode } from "../utils/eggHintMode";
 import { TwitchHeaderWidget } from "./TwitchHeaderWidget";
 import { FxPanel } from "./FxPanel";
 
@@ -67,6 +70,14 @@ export function Layout({ children }) {
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [flip, setFlip] = useState(0);
+  const eggHintMode = useEggHintMode();
+  const {
+    anchorRef: logoRef,
+    open: logoTipOpen,
+    pos: logoTipPos,
+    show: showLogoTip,
+    hide: hideLogoTip,
+  } = useAnchoredTip({ width: 176, aboveAt: 60 });
   const drawerRef = useRef(null);
   const { schedule } = useData();
   // Ближайший стрим в шапке: первый будущий по дате. Время суток не учитываем —
@@ -86,7 +97,9 @@ export function Layout({ children }) {
     : Number(buildDate().slice(-4)) || new Date().getFullYear();
 
   useEffect(() => {
-    window.scrollTo({ top: 0 });
+    // Глобальный scroll-behavior: smooth превращал сброс при SPA-переходе
+    // в анимацию: через 0,5 с страница ещё висела на 1 px от верха.
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     setMenuOpen(false);
   }, [location.pathname]);
 
@@ -147,7 +160,28 @@ export function Layout({ children }) {
                 артефакт ушёл за обрез (решение владельца 18.10.2026). */}
             <span
               key={flip}
-              onClick={() => setFlip((f) => f + 1)}
+              ref={logoRef}
+              role="button"
+              tabIndex={0}
+              aria-pressed={eggHintMode === "rating"}
+              aria-label="Сердце канала — переключить описание оценки"
+              onMouseEnter={showLogoTip}
+              onMouseLeave={hideLogoTip}
+              onFocus={showLogoTip}
+              onBlur={hideLogoTip}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setFlip((f) => f + 1);
+                toggleEggHintMode();
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" && e.key !== " ") return;
+                e.preventDefault();
+                e.stopPropagation();
+                setFlip((f) => f + 1);
+                toggleEggHintMode();
+              }}
               className={
                 "relative h-11 w-11 shrink-0 cursor-pointer overflow-hidden rounded-full shadow-glow-pink transition-transform group-hover:scale-105 " +
                 (flip > 0 ? "logo-flip" : "")
@@ -252,6 +286,26 @@ export function Layout({ children }) {
         </div>
       </header>
 
+      {logoTipOpen && logoTipPos && typeof document !== "undefined" &&
+        createPortal(
+          <span
+            role="tooltip"
+            className="pointer-events-none fixed z-[80] rounded-btn border border-white/10 bg-night-900/95 p-2.5 text-xs leading-snug text-ink shadow-card"
+            style={{
+              left: logoTipPos.x,
+              top: logoTipPos.y,
+              width: logoTipPos.width,
+              transform: logoTipPos.above ? "translateY(-100%)" : "none",
+            }}
+          >
+            Сердце канала
+            <span className="mt-1 block text-ink-dim">
+              Нажми — переключить описание оценки
+            </span>
+          </span>,
+          document.body,
+        )}
+
       {menuOpen && (
         <>
           <div
@@ -325,11 +379,14 @@ export function Layout({ children }) {
 
       {/* Подвал — одна строка. Строку «данные: <дата сборки>» владелец убрал:
           дата сборки ничего не говорит читателю, а подпись про рогалик вернул
-          (18.10.2026). */}
+          (18.10.2026). Переключатель фоновых частиц убран из подвала
+          (слово владельца 30.11.2026) — частицы живут как есть. */}
       <footer className="border-t border-white/5 bg-night-900/60">
-        <div className="mx-auto max-w-7xl px-4 py-3 text-center text-xs text-ink-faint">
-          © {year} {BRAND.name} · {BRAND.footerText} · сделано с{" "}
-          <span aria-hidden="true">🥐</span> и любовью
+        <div className="mx-auto flex max-w-7xl flex-col items-center justify-center gap-2 px-4 py-3 text-center text-xs text-ink-faint sm:flex-row">
+          <span>
+            © {year} {BRAND.name} · {BRAND.footerText} · Сделано с{" "}
+            <span aria-hidden="true">🥐</span> и любовью
+          </span>
         </div>
       </footer>
     </div>

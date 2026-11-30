@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import {
   FiClock,
@@ -11,21 +12,19 @@ import {
   FiStar,
   FiFlag,
 } from "react-icons/fi";
-import { FaSkull, FaSteam } from "react-icons/fa";
+import { FaSteam } from "react-icons/fa";
 import { LuTrophy } from "react-icons/lu";
 import { parseNum, isUrl, hasMI } from "../utils/normalize";
 import { parseYouTubeUrl, posterVideoId } from "../utils/youtube";
+import { useAnchoredTip } from "../utils/useAnchoredTip";
+import { SkullMeter } from "./SkullMeter";
+import { TagHint } from "./TagHint";
+import { tagDescription } from "../utils/tagDescriptions";
 
 // Иконки шкал: один шрифт на всех устройствах, цвет из палитры. Эмодзи (💫💀🌳)
 // рисовала система, и на iPhone, и на Windows это были разные значки.
 const ratingIcon = () => FiStar;
 const progIcon = () => FiFlag;
-
-// Черепа сложности — как раньше: ряд из 1–3 черепов, а не одна сменяемая иконка.
-// Правило то же, что в карточке каталога (GameCard.jsx): >=8 → 3, >=5 → 2, >=1 → 1.
-export function skullCount(c) {
-  return c >= 8 ? 3 : c >= 5 ? 2 : c >= 1 ? 1 : 0;
-}
 
 // Цвета шкал: у каждой свой, чтобы оценка, сложность и прогресс читались
 // с одного взгляда (замечание владельца 11.11.2026 — всё было одним оранжевым).
@@ -35,19 +34,33 @@ const BAR_TONES = {
   mint: { from: "#9FE2B9", to: "#3FAE7A", glow: "rgba(159,226,185,0.45)" },
 };
 
-function Bar({ label, icon: Icon, skulls = 0, value, max, suffix, tone = "gold" }) {
+// Текст владельца 30.11.2026 о значении прогресса. Висит на шкале как подсказка.
+const PROGRESS_HINT =
+  "100% - хотя бы один победный забег (за некоторыми исключениями), в т.ч. если в игре есть чёткое отображение разных локаций, с которых и начинается забег.\n" +
+  "Процент выше 100% значит, что проходились возвышения, разные персонажи и/или DLC, истинные концовки и т.д.\n" +
+  "Если в игре есть процентный индикатор прогресса, процент выставляется по нему.\n" +
+  "200% - полное закрытие игры по моему мнению или получение платины по ачивкам.";
+
+function Bar({ label, icon: Icon, skullValue = 0, extra = 0, value, max, suffix, tone = "gold" }) {
   const v = parseNum(value);
   const c = BAR_TONES[tone] || BAR_TONES.gold;
+  const over = Math.min(100, Math.max(0, (extra / max) * 100));
+  // Прогресс выше 100 показываем как 100%+50%, а не 150%+50%
+  const shown = v > max && suffix === "%" ? max : v;
+  // Подсказка на бейдже превышения: текст владельца о том, что значит >100%.
+  const {
+    anchorRef: overRef,
+    open: overOpen,
+    pos: overPos,
+    show: showOver,
+    hide: hideOver,
+  } = useAnchoredTip({ width: 320, aboveAt: 120 });
   return (
     <div>
       <div className="mb-1 flex items-center justify-between text-xs">
         <span className="t-micro flex items-center gap-1.5">
-          {skulls > 0 ? (
-            <span className="flex items-center gap-1" aria-hidden="true">
-              {Array.from({ length: skulls }, (_, i) => (
-                <FaSkull key={i} className="skull text-sm" />
-              ))}
-            </span>
+          {skullValue > 0 ? (
+            <SkullMeter complexity={skullValue} />
           ) : (
             Icon && (
               <Icon
@@ -63,10 +76,24 @@ function Bar({ label, icon: Icon, skulls = 0, value, max, suffix, tone = "gold" 
           className="font-display text-base font-black tabular-nums"
           style={{ color: c.from, textShadow: `0 0 12px ${c.glow}` }}
         >
-          {v > 0 ? `${v}${suffix || `/${max}`}` : "—"}
+          {v > 0 ? `${shown}${suffix || `/${max}`}` : "—"}
+          {v > max && suffix === "%" && (
+            <span
+              ref={overRef}
+              onMouseEnter={showOver}
+              onMouseLeave={hideOver}
+              onFocus={showOver}
+              onBlur={hideOver}
+              tabIndex={0}
+              className="ml-1.5 inline-block cursor-help rounded-btn px-1.5 py-0.5 align-middle text-[10px] font-bold"
+              style={{ background: "rgba(240,169,92,0.16)", color: "#F0A95C" }}
+            >
+              +{Math.round(v - max)}%
+            </span>
+          )}
         </span>
       </div>
-      <div className="bar-track bar-shine">
+      <div className="bar-track bar-shine relative">
         <div
           className="bar-fill"
           style={{
@@ -75,7 +102,31 @@ function Bar({ label, icon: Icon, skulls = 0, value, max, suffix, tone = "gold" 
             boxShadow: `0 0 12px ${c.glow}`,
           }}
         />
+        {over > 0 && (
+          <div
+            className="bar-over"
+            style={{ width: `${over}%` }}
+          />
+        )}
       </div>
+      {overOpen &&
+        overPos &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <span
+            role="tooltip"
+            className="pointer-events-none fixed z-[80] whitespace-pre-line rounded-btn border border-white/10 bg-night-900/95 p-3 text-left text-xs leading-snug text-ink-dim shadow-card"
+            style={{
+              left: overPos.x,
+              top: overPos.y,
+              width: overPos.width,
+              transform: overPos.above ? "translateY(-100%)" : "none",
+            }}
+          >
+            {PROGRESS_HINT}
+          </span>,
+          document.body,
+        )}
     </div>
   );
 }
@@ -83,24 +134,13 @@ function Bar({ label, icon: Icon, skulls = 0, value, max, suffix, tone = "gold" 
 // Одна строка «подпись → значение». Линия под строкой начинается у подписи
 // и тает к значению: так видно, к чему относится цвет (11.11.2026).
 // tone — цвет пары, у жанра, сеттинга, часов и дат свой.
-function MetaCell({ icon: Icon, iconCls, label, children, onGo, tone, wide }) {
+function MetaCell({ icon: Icon, label, children, onGo }) {
   if (!children) return null;
   const Comp = onGo ? "button" : "span";
-  const colored = Boolean(tone);
   return (
-    <div
-      className={"meta-row text-sm" + (wide ? " sm:col-span-2" : "")}
-      style={colored ? { ["--tone"]: tone } : undefined}
-    >
-      <span
-        className="t-micro flex shrink-0 items-center gap-1.5"
-        style={colored ? { color: tone } : undefined}
-      >
-        <Icon
-          className={"shrink-0 " + (colored ? "" : iconCls)}
-          aria-hidden="true"
-        />{" "}
-        {label}
+    <div className="meta-row text-sm">
+      <span className="t-micro flex shrink-0 items-center gap-1.5">
+        <Icon className="shrink-0 text-ink-faint" aria-hidden="true" /> {label}
       </span>
       <Comp
         {...(onGo ? { type: "button", onClick: onGo } : {})}
@@ -120,7 +160,7 @@ function MetaCell({ icon: Icon, iconCls, label, children, onGo, tone, wide }) {
   );
 }
 
-export function GameDetails({ game, compact = false }) {
+export function GameDetails({ game, compact = false, onTagClick }) {
   const navigate = useNavigate();
   // Авторство проверено на сборке (sync-data.js → youtubeOwners.js):
   // youtubeOwn === false — ролик чужой, плеер не показываем. Не проверено
@@ -160,11 +200,7 @@ export function GameDetails({ game, compact = false }) {
       <div className="flex gap-2">
         {isUrl(game.steamUrl) && (
           <a
-            className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-btn px-2 py-2.5 text-xs font-display font-extrabold text-[#0E1621] transition duration-300 hover:scale-[1.02]"
-            style={{
-              backgroundImage: "linear-gradient(135deg,#66C0F4 0%,#3E8BC0 100%)",
-              boxShadow: "0 8px 20px rgba(102,192,244,0.25)",
-            }}
+            className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-btn border border-pastel-blue/30 bg-night-700/70 px-2 py-2.5 text-xs font-display font-extrabold text-pastel-blue transition duration-300 hover:scale-[1.02] hover:border-pastel-blue/60"
             href={game.steamUrl}
             target="_blank"
             rel="noopener noreferrer"
@@ -174,11 +210,7 @@ export function GameDetails({ game, compact = false }) {
         )}
         {isUrl(game.youtube) && (
           <a
-            className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-btn px-2 py-2.5 text-xs font-display font-extrabold text-white transition duration-300 hover:scale-[1.02]"
-            style={{
-              backgroundImage: "linear-gradient(135deg,#FF2D2D 0%,#C40000 100%)",
-              boxShadow: "0 8px 20px rgba(255,0,0,0.22)",
-            }}
+            className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-btn border border-red-400/30 bg-night-700/70 px-2 py-2.5 text-xs font-display font-extrabold text-red-300 transition duration-300 hover:scale-[1.02] hover:border-red-400/60"
             href={game.youtube}
             target="_blank"
             rel="noopener noreferrer"
@@ -205,15 +237,20 @@ export function GameDetails({ game, compact = false }) {
 
       {/* Теги: в панели не нужны — статус и оценка уже в шапке и шкалах,
           а место нужно, чтобы модалка влезла целиком (11.11.2026). */}
-      {/* Впечатления в окне — двумя строками; на странице игры они живут
-          отдельной вкладкой внизу (владелец 11.11.2026). */}
+      {/* Впечатления в окне — до трёх строк, но крупным и светлым текстом:
+          раньше это была самая бледная строка в панели, владелец её не видел
+          (30.11.2026). На странице игры они живут отдельной вкладкой внизу. */}
       {game.notes && compact && (
-        <div className="rounded-btn bg-night-700/40 p-2.5">
-          <div className="t-micro mb-1 flex items-center gap-1.5">
-            <FiMessageCircle className="text-pastel-mint" aria-hidden="true" />
+        <div className="relative overflow-hidden rounded-btn border border-pastel-mint/25 bg-pastel-mint/[0.07] py-3 pl-4 pr-3">
+          <span
+            className="absolute inset-y-0 left-0 w-1 bg-pastel-mint/70"
+            aria-hidden="true"
+          />
+          <div className="mb-1.5 flex items-center gap-1.5 text-[13px] font-extrabold uppercase tracking-wider text-pastel-mint">
+            <FiMessageCircle className="shrink-0" aria-hidden="true" />
             Впечатления Тиана
           </div>
-          <p className="line-clamp-2 text-xs leading-relaxed text-ink-dim">
+          <p className="line-clamp-3 text-sm leading-relaxed text-ink">
             {game.notes}
           </p>
         </div>
@@ -246,7 +283,7 @@ export function GameDetails({ game, compact = false }) {
         )}
         <Bar
           label="Сложность"
-          skulls={skullCount(parseNum(game.complexity))}
+          skullValue={parseNum(game.complexity)}
           value={game.complexity}
           max={10}
           tone="pink"
@@ -258,6 +295,7 @@ export function GameDetails({ game, compact = false }) {
           max={100}
           suffix="%"
           tone="mint"
+          extra={Math.max(0, parseNum(game.progress) - 100)}
         />
 
         {/* Теги переехали в шапку, справа от обложки: под шкалами они терялись
@@ -273,12 +311,7 @@ export function GameDetails({ game, compact = false }) {
         <div className="flex flex-col gap-2 lg:col-start-1 lg:row-start-2 lg:justify-between">
           {isUrl(game.steamUrl) && (
             <a
-              className="inline-flex items-center justify-center gap-2 rounded-btn px-4 py-2.5 text-sm font-display font-extrabold text-[#0E1621] transition duration-300 hover:scale-[1.02]"
-              style={{
-                backgroundImage:
-                  "linear-gradient(135deg,#66C0F4 0%,#3E8BC0 100%)",
-                boxShadow: "0 10px 26px rgba(102,192,244,0.30)",
-              }}
+              className="mt-3 inline-flex items-center justify-center gap-2 rounded-btn border border-pastel-blue/30 bg-night-700/70 px-4 py-2.5 text-sm font-display font-extrabold text-pastel-blue transition duration-300 hover:scale-[1.02] hover:border-pastel-blue/60"
               href={game.steamUrl}
               target="_blank"
               rel="noopener noreferrer"
@@ -288,12 +321,7 @@ export function GameDetails({ game, compact = false }) {
           )}
           {isUrl(game.youtube) && (
             <a
-              className="inline-flex items-center justify-center gap-2 rounded-btn px-4 py-2.5 text-sm font-display font-extrabold text-white transition duration-300 hover:scale-[1.02]"
-              style={{
-                backgroundImage:
-                  "linear-gradient(135deg,#FF2D2D 0%,#C40000 100%)",
-                boxShadow: "0 10px 26px rgba(255,0,0,0.28)",
-              }}
+              className="inline-flex items-center justify-center gap-2 rounded-btn border border-red-400/30 bg-night-700/70 px-4 py-2.5 text-sm font-display font-extrabold text-red-300 transition duration-300 hover:scale-[1.02] hover:border-red-400/60"
               href={game.youtube}
               target="_blank"
               rel="noopener noreferrer"
@@ -305,13 +333,12 @@ export function GameDetails({ game, compact = false }) {
         </div>
       )}
 
-      {/* Мета — две колонки на широком экране. Пятая строка занимает обе:
-          иначе в правой колонке остаётся пустая ячейка и блок выглядит
-          недорисованным (владелец 12.11.2026). */}
+      {/* Мета — две колонки на широком экране. Пятая строка остаётся в левой
+          колонке: раньше она растягивалась на обе, и дата «Играл» уезжала под
+          «Выход», читаясь как чужое значение. */}
       <div className={(compact ? "grid grid-cols-1 gap-y-2" : "grid grid-cols-1 gap-x-10 gap-y-1 sm:grid-cols-2") + (compact ? "" : " lg:col-start-2 lg:row-start-1")}>
         <MetaCell
           icon={FiTag}
-          tone="#D7A8F5"
           label="Жанр"
           onGo={() =>
             navigate(
@@ -323,7 +350,6 @@ export function GameDetails({ game, compact = false }) {
         </MetaCell>
         <MetaCell
           icon={FiGlobe}
-          tone="#8FC0FF"
           label="Сеттинг"
           onGo={() =>
             navigate(`/catalog?q=${encodeURIComponent(game.setting || "")}`)
@@ -333,7 +359,6 @@ export function GameDetails({ game, compact = false }) {
         </MetaCell>
         <MetaCell
           icon={FiClock}
-          tone="#FFC86B"
           label="Наиграно"
           onGo={() => navigate("/catalog?sort=hours-desc")}
         >
@@ -341,7 +366,6 @@ export function GameDetails({ game, compact = false }) {
         </MetaCell>
         <MetaCell
           icon={FiCalendar}
-          tone="#7BE0A8"
           label="Выход"
           onGo={() =>
             navigate(
@@ -353,9 +377,7 @@ export function GameDetails({ game, compact = false }) {
         </MetaCell>
         <MetaCell
           icon={FiCalendar}
-          tone="#FF9DB8"
           label="Играл"
-          wide={!compact}
           onGo={() => navigate("/catalog?sort=played-desc")}
         >
           {game.playedDate}
@@ -385,14 +407,22 @@ export function GameDetails({ game, compact = false }) {
             .split(",")
             .map((f) => f.trim())
             .filter(Boolean)
-            .map((f) => (
-              <span
-                key={f}
-                className="chip border border-pastel-purple/25 bg-pastel-purple/10 text-pastel-purple"
-              >
-                {f}
-              </span>
-            ))}
+            .map((f) => {
+              const cls =
+                "chip border border-pastel-purple/25 bg-pastel-purple/10 text-pastel-purple";
+              const desc = tagDescription(f);
+              return (
+                <TagHint
+                  key={f}
+                  tag={f}
+                  text={desc || ""}
+                  onNavigate={onTagClick}
+                  className={cls}
+                >
+                  {f}
+                </TagHint>
+              );
+            })}
         </div>
       )}
 

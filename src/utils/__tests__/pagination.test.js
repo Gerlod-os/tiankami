@@ -1,64 +1,34 @@
 import { describe, test, expect } from "vitest";
-import { pagesCount, pageSlice, pageNumbers } from "../pagination.js";
+import { visibleSlice, nextVisible } from "../pagination.js";
 
-const LIST = Array.from({ length: 459 }, (_, i) => i);
+const LIST = Array.from({ length: 466 }, (_, i) => i);
 
-describe("pagesCount", () => {
-  test("округляет вверх", () => {
-    expect(pagesCount(459, 24)).toBe(20); // 19 полных + 3 игры
+describe("догрузка каталога", () => {
+  test("первая порция — первые 24 карточки", () => {
+    expect(visibleSlice(LIST, 24)).toHaveLength(24);
+    expect(visibleSlice(LIST, 24)[0]).toBe(0);
   });
-  test("ровное деление — без лишней страницы", () => {
-    expect(pagesCount(48, 24)).toBe(2);
-  });
-  test("пустой список — ноль страниц", () => {
-    expect(pagesCount(0, 24)).toBe(0);
-  });
-});
 
-describe("pageSlice", () => {
-  test("первая страница — первые 24 карточки", () => {
-    const page = pageSlice(LIST, 1, 24);
-    expect(page).toHaveLength(24);
-    expect(page[0]).toBe(0);
+  test("следующая порция продолжает список, а не начинает заново", () => {
+    const first = visibleSlice(LIST, 24);
+    const second = visibleSlice(LIST, nextVisible(24, LIST.length, 24));
+    expect(second).toHaveLength(48);
+    expect(second[24]).toBe(24);
+    expect(second.slice(0, 24)).toEqual(first);
   });
-  test("вторая страница начинается с 25-й карточки, а не с первой", () => {
-    const page = pageSlice(LIST, 2, 24);
-    expect(page).toHaveLength(24);
-    expect(page[0]).toBe(24);
-    expect(page).not.toContain(0);
-  });
-  test("последняя страница — остаток, а не полный шаг", () => {
-    expect(pageSlice(LIST, 20, 24)).toHaveLength(3);
-  });
-  test("страница за пределами — последняя", () => {
-    expect(pageSlice(LIST, 99, 24)).toHaveLength(3);
-  });
-  test("нулевая и мусорная страница — первая", () => {
-    expect(pageSlice(LIST, 0, 24)[0]).toBe(0);
-    expect(pageSlice(LIST, "", 24)[0]).toBe(0);
-  });
-  test("пустой список — пусто", () => {
-    expect(pageSlice([], 1, 24)).toEqual([]);
-  });
-});
 
-describe("pageNumbers", () => {
-  test("мало страниц — показываем все", () => {
-    expect(pageNumbers(5, 1)).toEqual([1, 2, 3, 4, 5]);
+  test("дублей нет до конца списка", () => {
+    const all = visibleSlice(LIST, 466);
+    expect(all).toHaveLength(466);
+    expect(new Set(all).size).toBe(466);
   });
-  test("середина — по два номера вокруг текущего", () => {
-    expect(pageNumbers(20, 10)).toEqual([1, "…", 8, 9, 10, 11, 12, "…", 20]);
+
+  test("шаг не выходит за пределы отфильтрованного списка", () => {
+    expect(nextVisible(460, 466, 24)).toBe(466);
+    expect(visibleSlice(LIST.slice(0, 5), 24)).toHaveLength(5);
   });
-  test("начало — без троеточия слева", () => {
-    expect(pageNumbers(20, 1)).toEqual([1, 2, 3, "…", 20]);
-  });
-  test("конец — без троеточия справа", () => {
-    expect(pageNumbers(20, 20)).toEqual([1, "…", 18, 19, 20]);
-  });
-  test("одна страница — один номер", () => {
-    expect(pageNumbers(1, 1)).toEqual([1]);
-  });
-  test("нет страниц — пусто", () => {
-    expect(pageNumbers(0, 1)).toEqual([]);
+
+  test("сброс после смены фильтра возвращает к первым 24", () => {
+    expect(visibleSlice(LIST, 24)).toEqual(LIST.slice(0, 24));
   });
 });

@@ -1,184 +1,159 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { FiX, FiArrowRight } from "react-icons/fi";
-import { LuPin, LuPinOff, LuGrip } from "react-icons/lu";
 import { GameDetails } from "./GameDetails";
 
-const clamp = (v, min, max) => Math.min(Math.max(v, min), max);
-const FRAME_KEY = "tiankami_modal_frame";
-
-// Окно быстрого просмотра: таскается за шапку, меняет размер за правый нижний
-// угол, закрепляется. Escape и клик мимо закрывают обычное окно; закреплённое
-// они не трогают — это и есть защита от случайного закрытия (11.11.2026).
-// Окно одно: размер и место запоминаются и переходят к следующей игре
-// (владелец 11.11.2026 — «меняется только содержимое»).
-// Окно целиком внутри экрана. Раньше левый край ограничивался числом
-// `innerWidth - 160`, а ширина доходила до 560: при 1440 px правый край
-// уезжал на 1840, то есть 400 px за экран (замер 18.11.2026). Теперь
-// границы считаются от фактической ширины и высоты окна.
-function fitFrame(f) {
-  const width = clamp(f.width, 360, window.innerWidth - 16);
-  const height = clamp(f.height, 240, window.innerHeight - 16);
-  return {
-    width,
-    height,
-    left: clamp(f.left, 8, Math.max(8, window.innerWidth - width - 8)),
-    top: clamp(f.top, 8, Math.max(8, window.innerHeight - height - 8)),
-  };
-}
-
-function readFrame() {
-  if (typeof window === "undefined") return null;
-  try {
-    const f = JSON.parse(sessionStorage.getItem(FRAME_KEY) || "null");
-    if (!f || typeof f.width !== "number") return null;
-    return fitFrame(f);
-  } catch {
-    return null;
-  }
-}
-
+// Быстрый просмотр: панель справа, страница под ней остаётся живой.
+// Окно больше не по центру с затемнением — каталог уезжает влево, прокрутка
+// и клики по другим карточкам работают, следующая игра открывается в той же
+// панели (слово владельца 30.11.2026).
 export function GameModal({ game, onClose }) {
   const boxRef = useRef(null);
   const closeRef = useRef(null);
-  const dragRef = useRef(null);
-  const resizeRef = useRef(null);
-  const [frame, setFrame] = useState(readFrame);
-  const [pinned, setPinned] = useState(false);
-
+  // onClose у каталога — новая функция на каждый рендер. Держим её в ссылке,
+  // иначе эффект перезапускался на каждой догрузке карточек и переводил фокус
+  // на крестик, пока человек читает панель.
+  const closeFn = useRef(onClose);
   useEffect(() => {
-    if (!frame) return;
-    try {
-      sessionStorage.setItem(FRAME_KEY, JSON.stringify(frame));
-    } catch {
-      /* приватный режим — размер просто не переживёт перезагрузку */
-    }
-  }, [frame]);
-
-  // Экран сузился — окно возвращаем внутрь. Без этого после сжатия до 900 px
-  // правый край оставался на 1840 (замер 18.11.2026).
-  useEffect(() => {
-    const onResize = () => setFrame((f) => (f ? fitFrame(f) : f));
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
+    closeFn.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!game) return undefined;
     const prev = document.activeElement;
-    closeRef.current?.focus();
-    return () => prev?.focus?.();
-  }, [game?.slug]);
+    // Сдвиг страницы влево — одним классом на body: правило в index.css читает
+    // ту же ширину --peek-w, что и панель, поэтому числа не расходятся.
+    document.body.classList.add("peek-open");
 
-  useEffect(() => {
-    if (!game) return undefined;
-    const onKey = (e) => {
-      if (e.key === "Escape" && !pinned) onClose();
+    // Верх панели — низ полосы фильтров целиком: и строки поиска, и
+    // раскрытой панели фильтров под ней. Пока полоса не упёрлась в шапку,
+    // она едет со страницей, и панель живёт в координатах документа: так она
+    // двигается без единого пересчёта на прокрутке. Прилипла — панель
+    // переходит в fixed и стоит на месте, не наезжая на фильтры (слова
+    // владельца 30.11.2026).
+    const header = document.querySelector("header");
+    const toolbar = document.querySelector("[data-catalog-toolbar]");
+    const row = toolbar?.querySelector("[data-catalog-toolbar-row]");
+    const above = toolbar?.previousElementSibling || null;
+    let stuck = false;
+    // Якорь — низ строки поиска. Раскрытые фильтры лежат ниже строки внутри
+    // той же полосы: тогда якорем становится низ всей полосы, иначе панель
+    // накрыла бы фильтры.
+    const filtersOpen = () => !!toolbar?.querySelector("[data-filters-panel]");
+    const setStuckTop = () => {
+      if (!toolbar) return;
+      const anchor = filtersOpen()
+        ? toolbar.getBoundingClientRect().bottom
+        : (row || toolbar).getBoundingClientRect().bottom;
+      document.documentElement.style.setProperty(
+        "--peek-stuck",
+        `${Math.round(anchor)}px`,
+      );
     };
+    const pinTop = () => {
+      if (!toolbar) {
+        // Страницы без липкой полосы (подборка, игра, МИ): якорь — низ шапки,
+        // и панель сразу fixed. Раньше здесь оставалась координата окна в
+        // правиле для документа — на прокрученной странице панель уезжала
+        // выше экрана и её не было видно (нашёл аудитор 30.11.2026).
+        const bottom = header?.getBoundingClientRect().bottom ?? 0;
+        document.documentElement.style.setProperty("--peek-stuck", `${bottom}px`);
+        document.body.classList.add("peek-stuck");
+        return;
+      }
+      const mt = parseFloat(getComputedStyle(toolbar).marginTop) || 0;
+      const docTop = above
+        ? above.getBoundingClientRect().bottom + window.scrollY + mt
+        : toolbar.getBoundingClientRect().top + window.scrollY;
+      const anchor = filtersOpen()
+        ? docTop + toolbar.offsetHeight
+        : docTop + (row?.offsetTop ?? 0) + (row?.offsetHeight ?? toolbar.offsetHeight);
+      const limit = Math.max(0, window.innerHeight - 200);
+      const top = Math.max(0, Math.min(anchor, limit));
+      document.documentElement.style.setProperty("--peek-top", `${top}px`);
+      // Раскрыли фильтры при прилипшей полосе — низ полосы уехал вниз,
+      // панель едет за ним.
+      if (stuck) setStuckTop();
+    };
+    pinTop();
+    // Пересчёт только при смене раскладки, не на прокрутке.
+    const ro =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(pinTop) : null;
+    [header, toolbar, row, above].forEach((el) => el && ro?.observe(el));
+    // После поворота экрана полоса может отлипнуть — состояние перепроверяем.
+    const onResize = () => {
+      pinTop();
+      syncStuck();
+    };
+    window.addEventListener("resize", onResize);
+
+    // Липкая полоса: два состояния, между ними переключаемся один раз.
+    // На прокрутке только читаем её положение, стили пишем лишь в момент
+    // перехода — иначе панель дёргается, как было до 30.11.2026.
+    const toolbarStickyTop = toolbar
+      ? parseFloat(getComputedStyle(toolbar).top) || 0
+      : 0;
+    const syncStuck = () => {
+      if (!toolbar) return;
+      const isStuck =
+        toolbar.getBoundingClientRect().top <= toolbarStickyTop + 1;
+      if (isStuck === stuck) return;
+      stuck = isStuck;
+      document.body.classList.toggle("peek-stuck", stuck);
+      if (stuck) setStuckTop();
+    };
+    syncStuck();
+    window.addEventListener("scroll", syncStuck, { passive: true });
+
+    closeRef.current?.focus({ preventScroll: true });
+    const onKey = (e) => {
+      if (e.key === "Escape") closeFn.current();
+    };
+    // Клик по пустому месту закрывает панель. По ссылкам, кнопкам и полям —
+    // нет: карточка сама переключит игру, поиск останется рабочим.
     const onDown = (e) => {
-      if (pinned) return;
-      const box = boxRef.current;
-      if (!box || box.contains(e.target)) return;
-      if (e.target.closest?.('a[href*="/catalog/"]')) return;
-      // Угол окна скруглён: точка в 20 px от правого нижнего угла — это промах
-      // по ручке ресайза, а не клик мимо. Раньше окно из-за этого закрывалось
-      // ровно тогда, когда тянули за угол (11.11.2026).
-      const r = box.getBoundingClientRect();
-      if (e.clientX > r.right - 20 && e.clientY > r.bottom - 20) return;
-      onClose();
+      const t = e.target;
+      if (!(t instanceof Element)) return;
+      if (t.closest('[role="dialog"]')) return;
+      if (t.closest("a, button, input, select, textarea, label")) return;
+      closeFn.current();
     };
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onDown);
     return () => {
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("scroll", syncStuck);
+      ro?.disconnect();
+      document.body.classList.remove("peek-open", "peek-stuck");
+      document.documentElement.style.removeProperty("--peek-top");
+      document.documentElement.style.removeProperty("--peek-stuck");
+      prev?.focus?.({ preventScroll: true });
     };
-  }, [game, onClose, pinned]);
+    // Перезапуск только при смене игры: перерисовка родителя не должна
+    // трогать сдвиг страницы и фокус.
+  }, [game?.slug]);
 
-  // Порталом в body: у обёртки страницы `overflow-x: clip`, а он делает её
-  // содержащим блоком для `position: fixed` (замер 18.10.2026).
   if (!game || typeof document === "undefined") return null;
 
-  const isDesktop = window.innerWidth >= 640;
-  const rect = () => {
-    const r = boxRef.current.getBoundingClientRect();
-    return { left: r.left, top: r.top, width: r.width, height: r.height };
-  };
-
-  const startDrag = (e) => {
-    if (!isDesktop || e.button !== 0 || e.target.closest("button")) return;
-    const r = rect();
-    dragRef.current = { x: e.clientX, y: e.clientY, ...r };
-    setFrame(r);
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
-  const moveDrag = (e) => {
-    const d = dragRef.current;
-    if (!d) return;
-    setFrame(
-      fitFrame({
-        ...d,
-        left: d.left + e.clientX - d.x,
-        top: d.top + e.clientY - d.y,
-      })
-    );
-  };
-
-  const startResize = (e) => {
-    if (!isDesktop || e.button !== 0) return;
-    const r = rect();
-    resizeRef.current = { x: e.clientX, y: e.clientY, ...r };
-    setFrame(r);
-    e.currentTarget.setPointerCapture(e.pointerId);
-    e.stopPropagation();
-  };
-  const moveResize = (e) => {
-    const d = resizeRef.current;
-    if (!d) return;
-    setFrame({
-      left: d.left,
-      top: d.top,
-      width: clamp(d.width + e.clientX - d.x, 360, window.innerWidth - d.left - 8),
-      height: clamp(d.height + e.clientY - d.y, 240, window.innerHeight - d.top - 8),
-    });
-  };
-
-  const iconBtn =
-    "rounded-btn p-1.5 text-ink-dim transition hover:bg-white/10 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pastel-pink/70";
-
-  const style =
-    isDesktop && frame
-      ? { left: frame.left, top: frame.top, width: frame.width, height: frame.height }
-      : undefined;
-
-  const boxClass =
-    "pointer-events-auto fixed flex flex-col overflow-hidden border-white/10 bg-night-900 shadow-card " +
-    (isDesktop
-      ? "rounded-card border bg-night-900/95 backdrop-blur" +
-        (!style ? " right-6 top-6 h-auto max-h-[calc(100dvh-3rem)] w-[560px]" : "")
-      : "inset-0 h-[100dvh] w-full");
-
+  // Прокрутку страницы НЕ запираем: иначе «дальше скролить» не работает.
+  // Слой на весь экран прозрачен для мыши, ловит только сама панель.
+  // Слой absolute, а не fixed: пока строка фильтров не прилипла, панель должна
+  // ехать вместе с ней в координатах документа. Прилипла — панель сама
+  // становится fixed (правило body.peek-stuck в index.css).
   return createPortal(
-    <div
-      className="pointer-events-none fixed inset-0 z-50"
-      role="dialog"
-      aria-modal="false"
-      aria-label={game.title}
-    >
-      <div ref={boxRef} className={boxClass} style={style}>
-        {/* Шапка окна: за неё таскаем, в ней же закрепление и закрытие. */}
-        <div
-          className="flex shrink-0 select-none items-center gap-2 border-b border-white/10 bg-night-800/70 px-3 py-2"
-          style={{ cursor: isDesktop ? "move" : "default", touchAction: "none" }}
-          onPointerDown={startDrag}
-          onPointerMove={moveDrag}
-          onPointerUp={() => { dragRef.current = null; }}
-          onPointerCancel={() => { dragRef.current = null; }}
-        >
-          <LuGrip className="shrink-0 text-ink-faint" aria-hidden="true" />
+    <div className="pointer-events-none absolute inset-0 z-50">
+      <div
+        ref={boxRef}
+        role="dialog"
+        aria-label={game.title}
+        className="peek-panel pointer-events-auto absolute right-0 flex w-full flex-col overflow-hidden rounded-l-card border border-white/10 bg-night-900 shadow-[-24px_0_48px_rgba(0,0,0,0.45)] sm:w-[var(--peek-w)]"
+      >
+        <div className="flex shrink-0 items-center gap-3 border-b border-white/10 bg-night-800/70 px-4 py-3">
           <div className="min-w-0 flex-1">
-            <h2 className="truncate font-display text-sm font-black leading-tight text-ink">
+            <h2 className="truncate font-display text-base font-black leading-tight text-ink">
               {game.title}
             </h2>
             <p className="truncate text-xs text-ink-dim">
@@ -186,44 +161,25 @@ export function GameModal({ game, onClose }) {
               {game.setting ? ` · ${game.setting}` : ""}
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-0.5">
-            {isDesktop && (
-              <button
-                type="button"
-                onClick={() => setPinned((p) => !p)}
-                className={iconBtn + (pinned ? " text-pastel-amber" : "")}
-                title={pinned ? "Открепить" : "Закрепить — Escape и клик мимо не закроют"}
-                aria-label={pinned ? "Открепить" : "Закрепить"}
-              >
-                {pinned ? <LuPinOff /> : <LuPin />}
-              </button>
-            )}
-            <button
-              ref={closeRef}
-              type="button"
-              onClick={() => {
-                // Закреплённое окно случайно не закрыть: первое нажатие снимает
-                // закрепление, второе уже закрывает.
-                if (pinned) { setPinned(false); return; }
-                onClose();
-              }}
-              className={iconBtn}
-              title={pinned ? "Снимите закрепление, чтобы закрыть" : "Закрыть"}
-              aria-label="Закрыть"
-            >
-              <FiX />
-            </button>
-          </div>
+          <button
+            ref={closeRef}
+            type="button"
+            onClick={onClose}
+            className="rounded-btn p-1.5 text-ink-dim transition hover:bg-white/10 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pastel-pink/70"
+            title="Закрыть"
+            aria-label="Закрыть"
+          >
+            <FiX />
+          </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-3 pt-3">
-          <GameDetails game={game} compact />
+        <div className="min-h-0 flex-auto overflow-y-auto overscroll-contain px-4 pb-3 pt-3">
+          <GameDetails game={game} compact onTagClick={onClose} />
         </div>
-        {/* Кнопка на всю ширину, без разделительной полосы: геометрия окна
-            не рвётся линией перед самым низом (11.11.2026). */}
-        {/* Переход на страницу закрывает окно: держать его поверх новой игры
-            незачем (слово владельца 13.11.2026). */}
-        <div className="shrink-0 px-4 pb-4 pt-1">
+
+        {/* pb 46 px = прежние 16 + 30: панель на 30 px выше (слово владельца
+            30.11.2026). */}
+        <div className="shrink-0 px-4 pb-[46px] pt-1">
           <Link
             to={`/catalog/${game.slug}`}
             onClick={onClose}
@@ -232,20 +188,6 @@ export function GameModal({ game, onClose }) {
             Страница игры <FiArrowRight />
           </Link>
         </div>
-        {isDesktop && (
-          <div
-            className="absolute bottom-0 right-0 z-20 flex h-6 w-6 cursor-nwse-resize items-end justify-end p-1.5"
-            style={{ touchAction: "none" }}
-            onPointerDown={startResize}
-            onPointerMove={moveResize}
-            onPointerUp={() => { resizeRef.current = null; }}
-            onPointerCancel={() => { resizeRef.current = null; }}
-            title="Изменить размер"
-            aria-hidden="true"
-          >
-            <span className="h-2 w-2 border-b-2 border-r-2 border-white/40" />
-          </div>
-        )}
       </div>
     </div>,
     document.body,

@@ -140,6 +140,7 @@ export function CollectionPage() {
                   {/* Яйцо — слева от названия, как в каталоге (решение владельца 18.10.2026) */}
                   <RarityEgg
                     rarity={bySlug?.[match.slug] || "common"}
+                    rating={match.rating}
                     size={24}
                     className="shrink-0"
                   />

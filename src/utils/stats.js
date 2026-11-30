@@ -21,14 +21,3 @@ export function lastPlayedGame(games) {
   }
   return best;
 }
-
-export function topRated(games, n = 8) {
-  return [...games]
-    .filter((g) => parseNum(g.rating) > 0)
-    .sort(
-      (a, b) =>
-        parseNum(b.rating) - parseNum(a.rating) ||
-        parseNum(b.hours) - parseNum(a.hours)
-    )
-    .slice(0, n);
-}

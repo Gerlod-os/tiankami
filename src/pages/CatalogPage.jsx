@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { pagesCount, pageSlice, pageNumbers } from "../utils/pagination";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   FiSearch,
   FiX,
@@ -20,8 +19,10 @@ import {
 import { FaSkull } from "react-icons/fa";
 import { useData } from "../components/DataProvider";
 import { GameCard } from "../components/GameCard";
+import { StatusHint } from "../components/StatusHint";
 import { GameModal } from "../components/GameModal";
 import { RarityEgg } from "../components/RarityEgg";
+import { RARITY_RANK } from "../utils/rarity";
 import { TagPicker } from "../components/TagPicker";
 import { Highlight } from "../components/Highlight";
 import {
@@ -33,10 +34,11 @@ import {
 } from "../utils/normalize";
 import { parseRuDate } from "../utils/date";
 import { ratingColor } from "../utils/statusMeta";
-import { topRated } from "../utils/stats";
 import { usePageMeta } from "../utils/usePageMeta";
 import { MASCOTS } from "../config/mascots";
 import { useAnchoredPanel } from "../utils/useAnchoredPanel";
+import { visibleSlice, nextVisible } from "../utils/pagination";
+import { pickClosest } from "../utils/closeMatches";
 
 const PAGE = 24;
 
@@ -56,7 +58,6 @@ const SORTS = {
   "played-desc": (a, b) =>
     (parseRuDate(b.playedDate)?.getTime() || 0) -
     (parseRuDate(a.playedDate)?.getTime() || 0),
-  "rating-desc": (a, b) => parseNum(b.rating) - parseNum(a.rating),
   "hours-desc": (a, b) => parseNum(b.hours) - parseNum(a.hours),
   "release-desc": (a, b) =>
     (parseRuDate(b.releaseDate)?.getTime() || 0) -
@@ -263,7 +264,6 @@ export function CatalogPage() {
   const dir = dirParam === "asc" || dirParam === "desc" ? dirParam : dirDefault;
   const flip = dir === dirDefault ? 1 : -1;
   const collectionParam = sp.get("collection");
-  const page = Math.max(1, Math.floor(Number(sp.get("page")) || 1));
 
   // Поле поиска держит своё значение, чтобы ввод не ждал навигации;
   // из адреса оно подтягивается при сбросе и кнопке «назад».
@@ -273,6 +273,9 @@ export function CatalogPage() {
   const [dropOpen, setDropOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [modal, setModal] = useState(null);
+  // Закрытие панели ничего не скроллит: на экране остаются те игры, которые
+  // были видны до закрытия, а не игра из панели (слово владельца 30.11.2026).
+  const closePeek = useCallback(() => setModal(null), []);
   const [emptyPhrase, setEmptyPhrase] = useState(EMPTY_PHRASES[0]);
   const searchRef = useRef(null);
   const filtersRef = useRef(null);
@@ -316,8 +319,6 @@ export function CatalogPage() {
         else if (value !== "" && value !== "any" && value !== 0 && value !== false)
           next.set(key, String(value));
       }
-      // Любая правка фильтра возвращает на первую страницу.
-      if (!("page" in patch)) next.delete("page");
       return next.toString();
     },
     [searchParams],
@@ -433,20 +434,23 @@ export function CatalogPage() {
     [collection],
   );
 
-  const filtered = useMemo(() => {
-    const query = q.trim().toLowerCase();
-    const list = games.filter((g) => {
+  // Один предикат для обычной фильтрации и для подбора «почти подходящих».
+  // except — ключ фильтра, который на время проверки пропускаем.
+  const matchesGame = useCallback(
+    (g, except = "") => {
       if (
+        except !== "collection" &&
         collectionTitles &&
         !collectionTitles.has(String(g.title).toLowerCase())
       )
         return false;
-      if (query) {
+      const query = q.trim().toLowerCase();
+      if (except !== "q" && query) {
         const hay =
           `${g.title} ${g.genre} ${g.setting} ${g.features} ${g.notes}`.toLowerCase();
         if (!hay.includes(query)) return false;
       }
-      if (genresSel.size) {
+      if (except !== "genre" && genresSel.size) {
         const gset = String(g.genre)
           .split(",")
           .map((s) => s.trim());
@@ -455,26 +459,103 @@ export function CatalogPage() {
         if (![...genresSel].every((x) => gset.includes(x))) return false;
       }
       // Теги — по «И»: нужны все выбранные.
-      if (!matchesFeatures(g, tagsSel)) return false;
-      if (status !== "any" && g.status !== status) return false;
-      if (year !== "any" && !String(g.releaseDate).includes(year)) return false;
-      if (parseNum(g.rating) < ratingMin) return false;
+      if (!matchesFeatures(g, except === "tag" ? new Set() : tagsSel)) return false;
+      if (except !== "status" && status !== "any" && g.status !== status)
+        return false;
+      if (
+        except !== "year" &&
+        year !== "any" &&
+        !String(g.releaseDate).includes(year)
+      )
+        return false;
+      if (except !== "rating" && parseNum(g.rating) < ratingMin) return false;
       const cx = parseNum(g.complexity);
-      if (complexity === "low" && !(cx >= 1 && cx <= 4)) return false;
-      if (complexity === "mid" && !(cx >= 5 && cx <= 7)) return false;
-      if (complexity === "high" && !(cx >= 8 && cx <= 10)) return false;
+      if (except !== "complexity" && complexity === "low" && !(cx >= 1 && cx <= 4)) return false;
+      if (except !== "complexity" && complexity === "mid" && !(cx >= 5 && cx <= 7)) return false;
+      if (except !== "complexity" && complexity === "high" && !(cx >= 8 && cx <= 10)) return false;
       const h = parseNum(g.hours);
-      if (hours === "lt10" && !(h > 0 && h < 10)) return false;
-      if (hours === "10-49" && !(h >= 10 && h < 50)) return false;
-      if (hours === "50-99" && !(h >= 50 && h < 100)) return false;
-      if (hours === "100+" && !(h >= 100)) return false;
-      if (miOnly && !hasMI(g)) return false;
+      if (except !== "hours" && hours === "lt10" && !(h > 0 && h < 10)) return false;
+      if (except !== "hours" && hours === "10-49" && !(h >= 10 && h < 50)) return false;
+      if (except !== "hours" && hours === "50-99" && !(h >= 50 && h < 100)) return false;
+      if (except !== "hours" && hours === "100+" && !(h >= 100)) return false;
+      if (except !== "mi" && miOnly && !hasMI(g)) return false;
       return true;
-    });
-    const cmp = SORTS[sort] || SORTS.title;
-    return list.sort((a, b) => flip * cmp(a, b));
+    },
+    [
+      collectionTitles,
+      q,
+      genresSel,
+      tagsSel,
+      status,
+      year,
+      ratingMin,
+      complexity,
+      hours,
+      miOnly,
+    ],
+  );
+
+  const filtered = useMemo(() => {
+    const cmp =
+      sort === "rating-desc"
+        ? (a, b) =>
+            (RARITY_RANK[bySlug?.[b.slug]] || 0) -
+              (RARITY_RANK[bySlug?.[a.slug]] || 0) ||
+            parseNum(b.rating) - parseNum(a.rating) ||
+            String(a.slug).localeCompare(String(b.slug))
+        : SORTS[sort] || SORTS.title;
+    return games.filter((g) => matchesGame(g)).sort((a, b) => flip * cmp(a, b));
+  }, [games, matchesGame, sort, flip, bySlug]);
+
+  // Когда фильтры дают ноль, не снимаем их: показываем игры, которые ближе
+  // всех подошли под условия. Считается по каждой игре — сколько условий она
+  // выполнила (см. utils/closeMatches.js). Прежний выбор «один фильтр долой,
+  // три лучших по оценке» всегда выдавал одни и те же мифики.
+  const closeMatches = useMemo(() => {
+    if (filtered.length) return [];
+    const checks = [];
+    if (collectionTitles)
+      checks.push((g) => collectionTitles.has(String(g.title).toLowerCase()));
+    const query = q.trim().toLowerCase();
+    if (query)
+      checks.push((g) =>
+        `${g.title} ${g.genre} ${g.setting} ${g.features} ${g.notes}`
+          .toLowerCase()
+          .includes(query),
+      );
+    if (genresSel.size)
+      checks.push((g) => {
+        const gset = String(g.genre)
+          .split(",")
+          .map((s) => s.trim());
+        return [...genresSel].every((x) => gset.includes(x));
+      });
+    if (tagsSel.size) checks.push((g) => matchesFeatures(g, tagsSel));
+    if (status !== "any") checks.push((g) => g.status === status);
+    if (year !== "any")
+      checks.push((g) => String(g.releaseDate).includes(year));
+    if (ratingMin > 0) checks.push((g) => parseNum(g.rating) >= ratingMin);
+    if (complexity !== "any")
+      checks.push((g) => {
+        const cx = parseNum(g.complexity);
+        if (complexity === "low") return cx >= 1 && cx <= 4;
+        if (complexity === "mid") return cx >= 5 && cx <= 7;
+        return cx >= 8 && cx <= 10;
+      });
+    if (hours !== "any")
+      checks.push((g) => {
+        const h = parseNum(g.hours);
+        if (hours === "lt10") return h > 0 && h < 10;
+        if (hours === "10-49") return h >= 10 && h < 50;
+        if (hours === "50-99") return h >= 50 && h < 100;
+        return h >= 100;
+      });
+    if (miOnly) checks.push((g) => hasMI(g));
+    return pickClosest(games, checks);
   }, [
+    filtered.length,
     games,
+    collectionTitles,
     q,
     genresSel,
     tagsSel,
@@ -484,20 +565,52 @@ export function CatalogPage() {
     complexity,
     hours,
     miOnly,
-    sort,
-    flip,
-    collectionTitles,
   ]);
 
-  // Сколько всего страниц и какая открыта. Если фильтры сократили список и
-  // открытой страницы больше нет — показываем первую, а адрес подчищаем.
-  const pages = pagesCount(filtered.length, PAGE);
-  const safePage = Math.min(page, pages || 1);
-  const pageItems = pageSlice(filtered, safePage, PAGE);
+  // Сплошная прокрутка вместо страниц: первые 24 карточки, дальше догрузка
+  // по 24 при приближении к низу. Ключ адреса хранится вместе со счётчиком:
+  // при смене поиска/фильтра возврат к 24 происходит в том же рендере, без
+  // лишнего кадра со всеми 466 карточками (замер 30.11.2026 — ~600 мс).
+  const searchKey = searchParams.toString();
+  const [revision, setRevision] = useState(0);
+  const visibleKey = `${revision}|${searchKey}`;
+  const [visible, setVisible] = useState({ key: visibleKey, count: PAGE });
+  // Каждый новый адрес — новая версия: RETURN к тому же запросу тоже
+  // начинается с 24 карточек, даже если до этого список был догружен.
+  useEffect(() => setRevision((r) => r + 1), [searchKey]);
+  const visibleCount = visible.key === visibleKey ? visible.count : PAGE;
+  const sentinelRef = useRef(null);
+  const visibleItems = useMemo(
+    () => visibleSlice(filtered, visibleCount),
+    [filtered, visibleCount]
+  );
 
   useEffect(() => {
-    if (pages > 0 && page > pages) apply({ page: null }, true);
-  }, [page, pages, apply]);
+    if (visibleCount >= filtered.length) return undefined;
+    const load = () =>
+      setVisible({
+        key: visibleKey,
+        count: nextVisible(visibleCount, filtered.length, PAGE),
+      });
+    const el = sentinelRef.current;
+    if (el && typeof IntersectionObserver !== "undefined") {
+      const io = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) load();
+        },
+        { rootMargin: "600px 0px" }
+      );
+      io.observe(el);
+      return () => io.disconnect();
+    }
+    // Запасной путь для браузеров без IntersectionObserver: тоже только прокрутка.
+    const onScroll = () => {
+      if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 600)
+        load();
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [visibleCount, filtered.length, visibleKey]);
 
   const sugg = useMemo(() => {
     const query = q.trim().toLowerCase();
@@ -554,7 +667,6 @@ export function CatalogPage() {
       mi: null,
       collection: null,
       dir: null,
-      page: null,
     });
   };
 
@@ -667,7 +779,11 @@ export function CatalogPage() {
         style={{ top: headerH }}
         data-catalog-toolbar
       >
-        <div className="flex flex-wrap items-stretch gap-2" ref={filtersRef}>
+        <div
+          className="flex flex-wrap items-stretch gap-2"
+          ref={filtersRef}
+          data-catalog-toolbar-row
+        >
         <div className="relative w-full min-w-0 sm:flex-1">
         <FiSearch className="pointer-events-none absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-faint" />
         <input
@@ -731,7 +847,7 @@ export function CatalogPage() {
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => navigate(`/catalog/${g.slug}`)}
               >
-                <RarityEgg rarity={bySlug?.[g.slug] || "common"} size={16} />
+                <RarityEgg rarity={bySlug?.[g.slug] || "common"} rating={g.rating} size={16} />
                 <span className="min-w-0 flex-1 truncate">
                   <Highlight text={g.title} q={q} />
                 </span>
@@ -877,37 +993,55 @@ export function CatalogPage() {
             и каждую можно снять одной кнопкой. */}
         {activeChips.length > 0 && (
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            {activeChips.map((c) => (
-              <button
-                key={c.key}
-                type="button"
-                onClick={c.clear}
-                className="chip inline-flex items-center gap-1 border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-semibold text-ink transition hover:border-pastel-pink/50 hover:text-pastel-pink"
-                title={`Убрать фильтр: ${c.label}`}
-                aria-label={`Убрать фильтр: ${c.label}`}
-              >
-                {c.label}
-                <FiX className="shrink-0" aria-hidden="true" />
-              </button>
-            ))}
+            {activeChips.map((c) => {
+              const chip = (
+                <button
+                  type="button"
+                  onClick={c.clear}
+                  className="chip inline-flex items-center gap-1 border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-semibold text-ink transition hover:border-pastel-pink/50 hover:text-pastel-pink"
+                  title={
+                    c.key === "status"
+                      ? undefined
+                      : `Убрать фильтр: ${c.label}`
+                  }
+                  aria-label={`Убрать фильтр: ${c.label}`}
+                >
+                  {c.label}
+                  <FiX className="shrink-0" aria-hidden="true" />
+                </button>
+              );
+              return c.key === "status" ? (
+                <StatusHint
+                  key={c.key}
+                  status={c.label}
+                  className="inline-flex"
+                  hoverOnly
+                >
+                  {chip}
+                </StatusHint>
+              ) : (
+                <span key={c.key} className="inline-flex">
+                  {chip}
+                </span>
+              );
+            })}
           </div>
         )}
 
-        {/* Панель фильтров — выпадает из-под липкой строки. Раньше жила в потоке
-            ниже и при прокрученной странице открывалась выше экрана: за ней
-            приходилось ездить вверх (слово владельца 13.11.2026).
+        {/* Панель фильтров — в потоке под липкой строкой: раскрытие сдвигает
+            сетку вниз, а не накрывает первый ряд карточек «хвостами».
             Высота ограничена, прокрутка внутри — на телефоне панель не занимает
             весь экран. */}
         {filtersOpen && (
           <div
-            className="absolute inset-x-0 top-full z-40 px-4 pt-2 md:px-6"
+            className="relative z-40 pt-2"
             data-filters-panel
           >
             {/* Фон непрозрачный: обычный .card полупрозрачный, и сквозь панель
                 читались карточки каталога. */}
             {/* pb-16 на телефоне: внизу справа висит круглая кнопка-маскот
                 (fixed), и без запаса она накрывала «100ч+» и теги. */}
-            <div className="card relative max-h-[70dvh] overflow-y-auto !bg-night-800 p-3 pb-16 md:p-4">
+            <div className="card relative max-h-[70dvh] overflow-y-auto !bg-night-800 p-3 md:p-4">
               <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
                 {/* Жанры — две колонки из шести: 14 чипсов в узкой колонке
                     растягивали панель втрое (замер 13.11.2026: 476 px). */}
@@ -937,13 +1071,19 @@ export function CatalogPage() {
                       Любой
                     </Chip>
                     {statuses.map((s) => (
-                      <Chip
+                      <StatusHint
                         key={s}
-                        active={status === s}
-                        onClick={() => apply({ status: status === s ? null : s })}
+                        status={s}
+                        className="inline-flex"
+                        hoverOnly
                       >
-                        {s}
-                      </Chip>
+                        <Chip
+                          active={status === s}
+                          onClick={() => apply({ status: status === s ? null : s })}
+                        >
+                          {s}
+                        </Chip>
+                      </StatusHint>
                     ))}
                   </div>
                 </div>
@@ -983,7 +1123,7 @@ export function CatalogPage() {
                         apply({ complexity: complexity === "low" ? null : "low" })
                       }
                     >
-                      <FaSkull className="inline" aria-hidden="true" /> Лёгкие
+                      <FaSkull className="inline text-[#a89f96]" aria-hidden="true" /> Лёгкие
                     </Chip>
                     <Chip
                       active={complexity === "mid"}
@@ -991,7 +1131,7 @@ export function CatalogPage() {
                         apply({ complexity: complexity === "mid" ? null : "mid" })
                       }
                     >
-                      <FaSkull className="inline" aria-hidden="true" /><FaSkull className="inline" aria-hidden="true" /> Средне
+                      <FaSkull className="inline text-[#f0a95c]" aria-hidden="true" /><FaSkull className="inline text-[#f0a95c]" aria-hidden="true" /> Средне
                     </Chip>
                     <Chip
                       active={complexity === "high"}
@@ -999,7 +1139,7 @@ export function CatalogPage() {
                         apply({ complexity: complexity === "high" ? null : "high" })
                       }
                     >
-                      <FaSkull className="inline" aria-hidden="true" /><FaSkull className="inline" aria-hidden="true" /><FaSkull className="inline" aria-hidden="true" /> Хардкор
+                      <FaSkull className="inline text-[#e85d5d]" aria-hidden="true" /><FaSkull className="inline text-[#e85d5d]" aria-hidden="true" /><FaSkull className="inline text-[#e85d5d]" aria-hidden="true" /> Хардкор
                     </Chip>
                   </div>
                 </div>
@@ -1052,25 +1192,28 @@ export function CatalogPage() {
                     max={MAX_TAGS}
                   />
                 </div>
-              </div>
 
-              {/* Тумблер «Только МИ» — справа, но низ на уровне колонки «Жанр».
-                  Владелец 11.11.2026: отдельная строка ниже делала панель выше
-                  жанров; absolute убирает лишнюю высоту. На телефоне — в потоке,
-                  иначе перекрывает «Часы». */}
-              <div className="mt-3 flex justify-end sm:absolute sm:bottom-3 sm:right-3 sm:mt-0">
-                <label className="flex items-center gap-2 text-xs font-semibold text-ink-dim">
-                  <span className="switch">
-                    <input
-                      type="checkbox"
-                      checked={miOnly}
-                      onChange={(e) => apply({ mi: e.target.checked ? "1" : null })}
-                      aria-label="Только с кубком МИ"
-                    />
-                    <span className="knob" />
-                  </span>
-                  Только МИ
-                </label>
+                {/* Тумблер «Только МИ» — в правом краю строки на каждой
+                    ширине: col-start ставит его в последнюю колонку сетки
+                    (слово владельца 30.11.2026). */}
+                <div className="min-w-0 sm:col-start-2 lg:col-start-3 xl:col-span-2 xl:col-start-5">
+                  <div className="label">Кубок МИ</div>
+                  <label
+                    className="flex items-center gap-2 text-xs font-semibold text-ink-dim"
+                    title="Показывать только игры, где Тиан участвовал в «Мастере Игорей»"
+                  >
+                    <span className="switch">
+                      <input
+                        type="checkbox"
+                        checked={miOnly}
+                        onChange={(e) => apply({ mi: e.target.checked ? "1" : null })}
+                        aria-label="Только игры с кубком МИ"
+                      />
+                      <span className="knob" />
+                    </span>
+                    Только МИ
+                  </label>
+                </div>
               </div>
             </div>
           </div>
@@ -1093,6 +1236,10 @@ export function CatalogPage() {
         </div>
       )}
 
+      {/* Список уезжает влево, когда справа открыт быстрый просмотр:
+          заголовок и строка фильтров выше остаются во всю ширину
+          (слово владельца 30.11.2026). */}
+      <div data-peek-shift>
       {filtered.length === 0 ? (
         <div className="flex flex-col items-center gap-8 py-16 text-center">
           <img
@@ -1106,28 +1253,30 @@ export function CatalogPage() {
           <p className="font-display text-2xl font-extrabold text-ink">
             {emptyPhrase}
           </p>
-          <div className="grid w-full max-w-3xl gap-x-6 gap-y-8 sm:grid-cols-3">
-            {topRated(games, 3).map((g, i) => (
-              <div
-                key={g.slug}
-                className="opacity-50 transition duration-300 hover:opacity-100 hover:scale-105"
-              >
-                <GameCard
-                  game={g}
-                  rarity={bySlug?.[g.slug] || "common"}
-                  delay={i}
-                />
-              </div>
-            ))}
-          </div>
+          {closeMatches.length > 0 && (
+            <div className="grid w-full max-w-3xl gap-x-6 gap-y-8 sm:grid-cols-3">
+              {closeMatches.map((g, i) => (
+                <div
+                  key={g.slug}
+                  className="opacity-50 transition duration-300 hover:opacity-100 hover:scale-105"
+                >
+                  <GameCard
+                    game={g}
+                    rarity={bySlug?.[g.slug] || "common"}
+                    delay={i}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
           <p className="text-xs text-ink-faint">
             Сбросить всё — кнопкой в строке поиска.
           </p>
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-2 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-3 xl:grid-cols-4">
-            {pageItems.map((g, i) => (
+          <div className="catalog-grid grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-2 sm:gap-x-4 sm:gap-y-6 lg:grid-cols-3 xl:grid-cols-4">
+            {visibleItems.map((g, i) => (
               <GameCard
                 key={g.slug}
                 game={g}
@@ -1135,43 +1284,18 @@ export function CatalogPage() {
                 openSlug={modal?.slug || ""}
                 highlight={q}
                 rarity={bySlug?.[g.slug] || "common"}
-                delay={i % PAGE}
+                delay={i < PAGE ? i % PAGE : -1}
               />
             ))}
           </div>
-          {pages > 1 && (
-            <nav
-              aria-label="Страницы каталога"
-              className="mt-8 flex flex-wrap items-center justify-center gap-1.5 text-sm"
-            >
-              {pageNumbers(pages, safePage).map((n, i) =>
-                n === "…" ? (
-                  <span key={`gap-${i}`} className="px-1 text-ink-faint">
-                    …
-                  </span>
-                ) : (
-                  // Ссылка, а не кнопка: краулер ходит только по <a href>.
-                  <Link
-                    key={n}
-                    to={{ search: searchWith({ page: n === 1 ? null : n }) }}
-                    aria-current={n === safePage ? "page" : undefined}
-                    className={
-                      "min-w-9 rounded-btn px-2.5 py-1.5 text-center font-display font-bold transition " +
-                      (n === safePage
-                        ? "bg-pastel-purple/25 text-ink"
-                        : "text-ink-dim hover:bg-white/5 hover:text-ink")
-                    }
-                  >
-                    {n}
-                  </Link>
-                ),
-              )}
-            </nav>
+          {visibleCount < filtered.length && (
+            <div ref={sentinelRef} className="h-12" aria-hidden="true" />
           )}
         </>
       )}
+      </div>
 
-      <GameModal game={modal} onClose={() => setModal(null)} />
+      <GameModal game={modal} onClose={closePeek} />
     </div>
   );
 }

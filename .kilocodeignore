@@ -1,0 +1,8 @@
+# Секреты: Kilo Code не должен читать .env сайта.
+.env
+.env.*
+node_modules/
+dist/
+build/
+coverage/
+.git/

@@ -1,44 +1,45 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { FaTwitch } from "react-icons/fa";
 import { BRAND } from "../config/branding";
-import { safeGet, safeSet } from "../utils/storage";
-import { afterLoad } from "../utils/idle";
-
-const CACHE_KEY = "tiankami_twitch_status";
-const TTL = 5 * 60 * 1000; // 5 минут
-
-async function loadStatus() {
-  const cached = safeGet(CACHE_KEY);
-  if (cached && Date.now() - cached.ts < TTL) return cached;
-  try {
-    const res = await fetch(`https://decapi.me/twitch/uptime/${BRAND.twitchLogin}`);
-    const text = (await res.text()).trim();
-    // Пустой 200 — не эфир (проверка 18.11.2026).
-    const live = text.length > 0 && !/offline|unknown|error/i.test(text);
-    const next = { ts: Date.now(), live, text };
-    safeSet(CACHE_KEY, next);
-    return next;
-  } catch {
-    return cached || { ts: Date.now(), live: false, text: "" };
-  }
-}
+import { formatUptime } from "../utils/date";
+import {
+  LIVE_TTL,
+  liveStatus,
+  refreshLive,
+  subscribeLive,
+} from "../utils/twitchLive";
 
 export function TwitchHeaderWidget() {
   const [status, setStatus] = useState(null);
 
+  // Известный ответ подставляем до отрисовки: при переходе между страницами
+  // плашка не мигает «Twitch → LIVE».
+  useLayoutEffect(() => {
+    const s = liveStatus();
+    if (s) setStatus(s);
+    return subscribeLive(setStatus);
+  }, []);
+
   useEffect(() => {
     let alive = true;
-    const stop = afterLoad(
-      () => {
-        loadStatus().then((s) => {
-          if (alive) setStatus(s);
-        });
-      },
-      { interaction: true }
-    );
+    // Проверяем сразу, а не после загрузки страницы: плашка «LIVE» нужна
+    // в первом экране, ради неё и терпели задержку в 12 секунд
+    // (замечание владельца 30.11.2026). Запрос один на оба виджета —
+    // второй берёт готовый ответ (utils/twitchLive.js).
+    refreshLive().then((s) => {
+      if (alive && s) setStatus(s);
+    });
+    // Дальше — раз в пять минут, плюс сразу при возврате на вкладку:
+    // в фоновой вкладке таймеры браузер душит.
+    const timer = setInterval(refreshLive, LIVE_TTL);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refreshLive();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       alive = false;
-      stop();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
 
@@ -49,7 +50,7 @@ export function TwitchHeaderWidget() {
       target="_blank"
       rel="noopener noreferrer"
       className="chip min-h-8 border border-white/10 bg-white/5 transition hover:border-pastel-purple/50 hover:shadow-glow-purple"
-      title={live ? `В эфире: ${status?.text || ""}` : "Канал на Twitch"}
+      title={live ? `В эфире: ${formatUptime(status?.text || "")}` : "Канал на Twitch"}
     >
       <FaTwitch className="text-pastel-purple" />
       <span

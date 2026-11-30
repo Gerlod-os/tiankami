@@ -13,7 +13,7 @@ export const BRAND = {
     telegram: "https://t.me/TianKami_news",
   },
   youtubeChannelName: "Tiankami",
-  footerText: "Все права защищены.",
+  footerText: "Все права защищены",
   tagline: "Уютный хардкор",
   about: {
     realName: "Сергей",

@@ -8,6 +8,7 @@ import { MITrophy } from "../components/MITrophy";
 import { hasMI, isUrl } from "../utils/normalize";
 import { parseYouTubeUrl, posterVideoId } from "../utils/youtube";
 import { usePageMeta } from "../utils/usePageMeta";
+import { gamesPassed } from "../utils/pluralize";
 
 // Карточка выпуска: постер — кадр ролика, плеер грузится по клику.
 // Автозагрузка 23 iframe сразу — лишние мегабайты и тормоза (тот же довод,
@@ -110,23 +111,23 @@ export function MIPage() {
   return (
     <div className="space-y-10">
       {/* Hero */}
-      <header className="card mi-bg relative overflow-hidden p-8 text-center md:p-14">
+      <header className="card mi-bg relative overflow-hidden px-8 py-5 text-center md:py-6">
         <MITrophy size="lg" className="mx-auto" />
         <h1
-          className="font-hero mt-4 text-4xl font-black text-pastel-amber md:text-6xl"
+          className="font-hero mt-3 text-4xl font-black text-pastel-amber md:text-6xl"
           style={{ textShadow: "0 0 24px rgba(255,217,160,0.35)" }}
         >
-          Мастер Игорей
+          <span className="h-marker">Мастер</span> Игорей
         </h1>
-        <p className="mx-auto mt-4 max-w-2xl text-lg text-ink-dim">
+        <p className="mx-auto mt-3 max-w-2xl text-lg text-ink-dim">
           Эпичное соревнование стримеров по рогаликам. Независимые забеги,
           одинаковые правила, честная борьба за кубок.
         </p>
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
           {/* Плашку «Тиан — участник» убрал по просьбе владельца 18.10.2026:
               страница и так про соревнование, лишняя плашка дублировала заголовок */}
           <span className="chip border border-white/10 bg-white/5 text-ink-dim">
-            <FiAward className="inline" aria-hidden="true" /> {miGames.length} игр прошло
+            <FiAward className="inline" aria-hidden="true" /> {gamesPassed(miGames.length)}
           </span>
         </div>
       </header>
@@ -158,8 +159,9 @@ export function MIPage() {
         </section>
       </div>
 
-      {/* Участники */}
-      <section className="card p-6 md:p-8">
+      {/* Участники — компактной карточкой: двух строк не должно быть
+          на всю ширину страницы (четвёртая итерация, 30.11.2026). */}
+      <section className="card max-w-3xl p-6 md:p-8">
         <div className="flex items-center gap-2 mb-4">
           <FiUsers className="text-pastel-mint" />
           <h2 className="t-h3">Участники</h2>
@@ -177,13 +179,16 @@ export function MIPage() {
       {/* Блок «Игры» и подпись «Выпуски» убраны: остаются только карточки
           видео со ссылками (11.11.2026). */}
       {episodes.length > 0 && (
-        <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {episodes.map((g) => (
-            <li key={g.slug}>
-              <EpisodeCard game={g} />
-            </li>
-          ))}
-        </ul>
+        <>
+          <h2 className="section-title">Выпуски</h2>
+          <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {episodes.map((g) => (
+              <li key={g.slug}>
+                <EpisodeCard game={g} />
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
       {/* Маскота в конце страницы убрал по просьбе владельца 18.10.2026:

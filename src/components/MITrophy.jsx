@@ -1,17 +1,26 @@
 import { useId } from "react";
+import { createPortal } from "react-dom";
+import { useAnchoredTip } from "../utils/useAnchoredTip";
 
 // Кубок «Мастер Игорей» — векторный приз: чаша, ручки, постамент, звезда
 export function MITrophy({ size = "sm", className = "" }) {
   const uid = useId().replace(/:/g, "");
   const px =
-    size === "lg" ? "text-[110px]" : size === "md" ? "text-4xl" : size === "xs" ? "text-base" : "text-2xl";
+    size === "lg" ? "text-[68px]" : size === "md" ? "text-4xl" : size === "xs" ? "text-base" : "text-2xl";
+  const { anchorRef, open, pos, show, hide } = useAnchoredTip({ width: 208 });
 
   return (
     <span
+      ref={anchorRef}
       className={"relative inline-flex items-center justify-center " + className}
-      title="Кубок «Мастер Игорей» — игра участвовала в МИ"
       aria-label="Кубок Мастера Игорей"
       role="img"
+      tabIndex={0}
+      onMouseEnter={show}
+      onMouseLeave={hide}
+      onClick={show}
+      onFocus={show}
+      onBlur={hide}
     >
       <span className={`${px} leading-none`}>
         <svg
@@ -71,6 +80,25 @@ export function MITrophy({ size = "sm", className = "" }) {
           <rect x="21" y="66.6" width="12" height="2" rx="1" fill="#FFF7D6" opacity=".6" />
         </svg>
       </span>
+      {open && pos && typeof document !== "undefined" &&
+        createPortal(
+          <span
+            className="egg-tip pointer-events-none fixed z-[80] w-52 rounded-btn border border-white/10 bg-night-900/95 p-2 text-center shadow-card"
+            style={{
+              left: pos.x,
+              top: pos.y,
+              transform: pos.above ? "translateY(-100%)" : "none",
+            }}
+          >
+            <span className="block font-display text-xs font-extrabold text-pastel-amber">
+              Кубок «Мастер Игорей»
+            </span>
+            <span className="mt-0.5 block text-xs leading-snug text-ink-dim">
+              Игра участвовала в «Мастер Игорей»
+            </span>
+          </span>,
+          document.body,
+        )}
     </span>
   );
 }

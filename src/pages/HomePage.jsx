@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { FiArrowRight, FiCalendar, FiZap, FiStar } from "react-icons/fi";
+import { FiArrowRight, FiCalendar, FiStar } from "react-icons/fi";
 import { FaYoutube } from "react-icons/fa";
 import { useData } from "../components/DataProvider";
 import { TwitchWidgetInHero } from "../components/TwitchWidgetInHero";
 import { CatchOfDay } from "../components/CatchOfDay";
-import { LiveBanner } from "../components/LiveBanner";
-import { BRAND } from "../config/branding";
 import { CollectionCard } from "../components/CollectionCard";
+import { StatusHint } from "../components/StatusHint";
 import { computeStats, lastPlayedGame } from "../utils/stats";
 import { useCounter } from "../utils/useCounter";
 import { useCountdown, streamMoment } from "../utils/useCountdown";
@@ -82,9 +81,6 @@ export function HomePage() {
 
   return (
     <div className="space-y-10">
-      {/* LIVE-плашка (появляется, когда Тиан в эфире) */}
-      <LiveBanner />
-
       {/* HERO */}
       <section className="card relative overflow-hidden">
         {last?.image && (
@@ -101,8 +97,10 @@ export function HomePage() {
         <div className="relative z-10 grid grid-cols-1 gap-8 p-6 md:p-10 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <div className="animate-fadeUp min-w-0">
             <div className="flex items-center gap-3">
-              <h1 className="section-accent font-hero text-2xl font-black tracking-wide">
-                TianKami · каталог рогаликов
+              <h1 className="font-hero text-2xl font-black tracking-wide">
+                <span className="text-ink">Tian</span>
+                <span className="text-pastel-amber [text-shadow:0_0_16px_rgba(255,196,107,0.65)]">Kami</span>
+                <span className="text-pastel-purple"> · каталог рогаликов</span>
               </h1>
             </div>
             <h2 className="mt-5 font-display text-4xl font-black leading-tight text-ink md:text-5xl">
@@ -125,9 +123,9 @@ export function HomePage() {
                 const st = statusMeta(last.status);
                 const StIcon = st.icon;
                 return (
-                  <span className={"chip " + st.cls}>
+                  <StatusHint status={last.status} className={"chip " + st.cls}>
                     {StIcon && <StIcon className="shrink-0" aria-hidden="true" />} {last.status}
-                  </span>
+                  </StatusHint>
                 );
               })()}
               <span className="chip border border-pastel-pink/30 bg-pastel-pink/10 text-pastel-pink">
@@ -170,22 +168,6 @@ export function HomePage() {
       <div className="animate-fadeUp" style={{ animationDelay: "100ms" }}>
         <CatchOfDay />
       </div>
-
-      {/* MEME ALERTS */}
-      <a
-        href={BRAND.links.discord}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="card card-hover flex flex-wrap items-center gap-4 border-pastel-purple/30 p-4 animate-fadeUp"
-        style={{ animationDelay: "120ms" }}
-      >
-        <FiZap className="shrink-0 text-3xl text-pastel-purple" aria-hidden="true" />
-        <div className="min-w-0 flex-1">
-          <div className="font-display font-extrabold text-pastel-purple">MEME ALERTS</div>
-          <div className="text-xs text-ink-dim">Отправь мемас на стрим — заходи в Discord и кидай в специальное место! 🐱</div>
-        </div>
-        <span className="btn-ghost text-sm">В коммьюнити →</span>
-      </a>
 
       {/* БЛИЖАЙШИЙ СТРИМ */}
       {nextStream && (
