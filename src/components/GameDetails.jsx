@@ -134,11 +134,11 @@ function Bar({ label, icon: Icon, skullValue = 0, extra = 0, value, max, suffix,
 // Одна строка «подпись → значение». Линия под строкой начинается у подписи
 // и тает к значению: так видно, к чему относится цвет (11.11.2026).
 // tone — цвет пары, у жанра, сеттинга, часов и дат свой.
-function MetaCell({ icon: Icon, label, children, onGo }) {
+function MetaCell({ icon: Icon, label, children, onGo, className = "" }) {
   if (!children) return null;
   const Comp = onGo ? "button" : "span";
   return (
-    <div className="meta-row text-sm">
+    <div className={`meta-row text-sm ${className}`}>
       <span className="t-micro flex shrink-0 items-center gap-1.5">
         <Icon className="shrink-0 text-ink-faint" aria-hidden="true" /> {label}
       </span>
@@ -146,11 +146,12 @@ function MetaCell({ icon: Icon, label, children, onGo }) {
         {...(onGo ? { type: "button", onClick: onGo } : {})}
         className={
           // Подпись слева, значение справа, линия под всей строкой — так блок
-          // читается таблицей, как «Подробности» в Steam. Значение по центру
-          // своей половины (как было 12.11) выглядело рассыпанным.
+          // читается таблицей, как «Подробности» в Steam. Значение остаётся
+          // нейтральным (text-ink): красятся только линия и иконка
+          // (слово владельца 30.11.2026). py-0.5 поднимает высоту
+          // нажимаемого значения до 24 px (WCAG 2.5.8): было 20 px,
+          // аудит 11.11.2026 считал это мелкой целью.
           "min-w-0 truncate text-right font-semibold text-ink " +
-          // py-0.5 поднимает высоту нажимаемого значения до 24 px (WCAG 2.5.8):
-          // было 20 px, аудит 11.11.2026 считал это мелкой целью.
           (onGo ? "tap min-h-6 min-w-6 py-0.5 hover:text-pastel-blue hover:underline" : "")
         }
       >
@@ -333,11 +334,16 @@ export function GameDetails({ game, compact = false, onTagClick }) {
         </div>
       )}
 
-      {/* Мета — две колонки на широком экране. Пятая строка остаётся в левой
-          колонке: раньше она растягивалась на обе, и дата «Играл» уезжала под
-          «Выход», читаясь как чужое значение. */}
+      {/* Мета на странице игры: слева жанр/сеттинг/наиграно, справа играл/выход.
+          Явные позиции в сетке нужны, чтобы порядок не зависел от количества
+          заполненных полей; на узком экране остаётся обычный последовательный
+          порядок (слово владельца 30.11.2026). Позиции — ТОЛЬКО на странице
+          игры: в панели быстрого просмотра мета-блок одноколоночный, и
+          sm:col-start-2 создавал там скрытую вторую колонку — строки наезжали
+          друг на друга (поломка панели, 30.11.2026). */}
       <div className={(compact ? "grid grid-cols-1 gap-y-2" : "grid grid-cols-1 gap-x-10 gap-y-1 sm:grid-cols-2") + (compact ? "" : " lg:col-start-2 lg:row-start-1")}>
         <MetaCell
+          className={compact ? "meta-genre" : "meta-genre sm:col-start-1 sm:row-start-1"}
           icon={FiTag}
           label="Жанр"
           onGo={() =>
@@ -349,6 +355,7 @@ export function GameDetails({ game, compact = false, onTagClick }) {
           {game.genre}
         </MetaCell>
         <MetaCell
+          className={compact ? "meta-setting" : "meta-setting sm:col-start-1 sm:row-start-2"}
           icon={FiGlobe}
           label="Сеттинг"
           onGo={() =>
@@ -358,6 +365,7 @@ export function GameDetails({ game, compact = false, onTagClick }) {
           {game.setting}
         </MetaCell>
         <MetaCell
+          className={compact ? "meta-hours" : "meta-hours sm:col-start-1 sm:row-start-3"}
           icon={FiClock}
           label="Наиграно"
           onGo={() => navigate("/catalog?sort=hours-desc")}
@@ -365,8 +373,9 @@ export function GameDetails({ game, compact = false, onTagClick }) {
           {parseNum(game.hours) ? `${parseNum(game.hours)} ч.` : ""}
         </MetaCell>
         <MetaCell
+          className={compact ? "meta-release" : "meta-release sm:col-start-2 sm:row-start-2"}
           icon={FiCalendar}
-          label="Выход"
+          label="Дата выхода"
           onGo={() =>
             navigate(
               `/catalog?year=${encodeURIComponent(String(game.releaseDate).slice(-4))}`,
@@ -376,6 +385,7 @@ export function GameDetails({ game, compact = false, onTagClick }) {
           {game.releaseDate}
         </MetaCell>
         <MetaCell
+          className={compact ? "meta-played" : "meta-played sm:col-start-2 sm:row-start-1"}
           icon={FiCalendar}
           label="Играл"
           onGo={() => navigate("/catalog?sort=played-desc")}

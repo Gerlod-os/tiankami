@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   FiArrowLeft,
@@ -9,7 +9,6 @@ import { useData } from "../components/DataProvider";
 import { GameDetails } from "../components/GameDetails";
 import { GameChips } from "../components/GameChips";
 import { GameCard } from "../components/GameCard";
-import { GameModal } from "../components/GameModal";
 import { TagHint } from "../components/TagHint";
 import { SITE_URL } from "../config/site.js";
 import { usePageMeta } from "../utils/usePageMeta";
@@ -18,13 +17,19 @@ import { ratingColor } from "../utils/statusMeta";
 import { recommendSimilar } from "../utils/recommend";
 import { tagDescription } from "../utils/tagDescriptions";
 
-// Карусель «похожих» в стиле PlayStation: стрелки, клавиатура, глубина.
-// Круг: набор повторяется трижды, старт — в средней копии. У края средней копии
-// scrollLeft перескакивает на ширину одного набора, поэтому листать можно в обе
-// стороны без конца и стрелки никогда не упираются (замер 18.10.2026).
-function SimilarCarousel({ items, bySlug, onQuickView, openSlug }) {
+// Карусель «похожих»: все карточки одного размера и полной яркости —
+// рекомендации равноправны, никто не приглушён и не увеличен (слово владельца
+// 30.11.2026). Ровно четыре карточки в видимой области на десктопе, две на
+// планшете: scroll-snap выравнивает прокрутку по карточкам, обрезанных
+// половинчатых обложек нет. Стрелки стоят в шапке блока и не налезают на
+// обложки, родной ползунок скрыт — листать стрелками, клавиатурой и свайпом.
+// Один клик по карточке — сразу переход на страницу игры (ссылка в GameCard).
+// Круг: набор повторяется трижды, старт — в средней копии; у края scrollLeft
+// перескакивает на ширину одного набора, поэтому листать можно в обе стороны
+// без конца (замер 18.10.2026).
+function SimilarCarousel({ items, bySlug }) {
   const ref = useRef(null);
-  const [active, setActive] = useState(0);
+  const settleRef = useRef(0);
 
   // Мгновенный прыжок: при scroll-behavior: smooth браузер анимирует и запись,
   // и нормализацию, и карусель гуляет между копиями (замер 18.10.2026).
@@ -52,37 +57,34 @@ function SimilarCarousel({ items, bySlug, onQuickView, openSlug }) {
     const el = ref.current;
     const b = bounds();
     if (!el || !b || !items.length) return;
-    // Старт — начало средней копии. Карточка встаёт на свой внутренний отступ,
-    // первая не срезана: scroll-snap может докрутить на пару пикселей.
-    jumpTo(b.start - 8);
+    // Старт — начало средней копии, ровно по snap-точке первой карточки:
+    // snap-mandatory сам докрутит, если не хватит пикселя.
+    jumpTo(b.start);
+    return () => clearTimeout(settleRef.current);
   }, [items.map((g) => g.slug).join(",")]);
 
-  const onScroll = () => {
+  // Приводим окно внутрь средней копии ЦЕЛЫМ числом наборов. Прыжок «на один
+  // набор от текущего края» попадал за противоположный порог, карусель
+  // откатывалась назад и застревала на первой карточке средней копии
+  // (замер 18.10.2026: влево 1674 → 1398 → 1122 → 846 и стоп).
+  const normalize = () => {
     const el = ref.current;
     const b = bounds();
     if (!el || !b) return;
-    // Держим окно внутри средней копии: ушли к краю — приводим к ближайшей копии
-    // ЦЕЛЫМ числом наборов. Прыжок «на один набор от текущего края» попадал за
-    // противоположный порог, карусель откатывалась назад и застревала на первой
-    // карточке средней копии (замер 18.10.2026: влево 1674 → 1398 → 1122 → 846 и стоп).
     const rel = el.scrollLeft - b.start;
     if (Math.abs(rel) > b.width * 0.5) {
       jumpTo(el.scrollLeft - Math.round(rel / b.width) * b.width);
     }
+  };
 
-    const cards = [...el.children];
-    const center = el.scrollLeft + el.clientWidth / 2;
-    let best = 0;
-    let bd = Infinity;
-    cards.forEach((c, i) => {
-      const cc = c.offsetLeft + c.offsetWidth / 2;
-      const d = Math.abs(cc - center);
-      if (d < bd) {
-        bd = d;
-        best = i;
-      }
-    });
-    setActive(best % items.length);
+  // Нормализация только ПОСЛЕ остановки прокрутки. Прыжок посреди плавного
+  // шага убивал анимацию: у края первый клик «дёргался», но не перемещал
+  // ленту, и лишь второй двигал (слово владельца 30.11.2026). Пока скролл
+  // идёт, события его сбрасывают; после тишины 140 мс прыжок незаметен —
+  // копии идентичны, и никакая анимация в этот момент не идёт.
+  const onScroll = () => {
+    clearTimeout(settleRef.current);
+    settleRef.current = setTimeout(normalize, 140);
   };
 
   // Шаг — ровно одна карточка с промежутком. Берём из разметки, а не числом:
@@ -90,6 +92,10 @@ function SimilarCarousel({ items, bySlug, onQuickView, openSlug }) {
   const go = (dir) => {
     const el = ref.current;
     if (!el) return;
+    // Перед шагом приводим окно внутрь средней копии: прыжок мгновенный и
+    // незаметный (копии одинаковы), зато плавный шаг начинается не у края
+    // диапазона и не обрывается — лента идёт с первого клика.
+    normalize();
     const a = el.children[0];
     const b = el.children[1];
     const step = a && b ? b.offsetLeft - a.offsetLeft : 276;
@@ -99,23 +105,38 @@ function SimilarCarousel({ items, bySlug, onQuickView, openSlug }) {
   const looped = [...items, ...items, ...items];
 
   return (
-    <div className="relative">
-      <button
-        type="button"
-        onClick={() => go(-1)}
-        aria-label="Предыдущие похожие игры"
-        className="absolute -left-3 top-1/2 z-10 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-white/10 bg-night-900/90 text-xl text-ink opacity-60 transition hover:opacity-100 hover:shadow-glow-purple"
-      >
-        <FiChevronLeft />
-      </button>
-      <button
-        type="button"
-        onClick={() => go(1)}
-        aria-label="Следующие похожие игры"
-        className="absolute -right-3 top-1/2 z-10 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-white/10 bg-night-900/90 text-xl text-ink opacity-60 transition hover:opacity-100 hover:shadow-glow-purple"
-      >
-        <FiChevronRight />
-      </button>
+    <div>
+      {/* Шапка: заголовок слева, стрелки справа на одной с ним линии — кнопки
+          больше не налезают на карточки и не прячут обрезанные обложки
+          (слово владельца 30.11.2026). */}
+      <div className="mb-2 flex items-end justify-between gap-4">
+        <div>
+          <h2 className="section-title">Похожие игры</h2>
+          <p className="mt-1 text-xs text-ink-dim">
+            Рекомендации по жанру, сеттингу и особенностям.
+          </p>
+        </div>
+        <div className="flex shrink-0 gap-2">
+          {/* Заливка как круги-бейджи на «Обо мне»: тонированный фон 10 %,
+              рамка 30 %, иконка в цвет (слово владельца 30.11.2026). */}
+          <button
+            type="button"
+            onClick={() => go(-1)}
+            aria-label="Предыдущие похожие игры"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-pastel-amber/30 bg-pastel-amber/10 text-lg text-pastel-amber transition duration-300 hover:border-pastel-amber/60 hover:bg-pastel-amber/20"
+          >
+            <FiChevronLeft />
+          </button>
+          <button
+            type="button"
+            onClick={() => go(1)}
+            aria-label="Следующие похожие игры"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-pastel-amber/30 bg-pastel-amber/10 text-lg text-pastel-amber transition duration-300 hover:border-pastel-amber/60 hover:bg-pastel-amber/20"
+          >
+            <FiChevronRight />
+          </button>
+        </div>
+      </div>
       <div
         ref={ref}
         onScroll={onScroll}
@@ -125,21 +146,20 @@ function SimilarCarousel({ items, bySlug, onQuickView, openSlug }) {
         }}
         tabIndex={0}
         role="region"
-        aria-label="Карусель похожих игр: шесть игр по кругу (стрелки влево/вправо)"
-        className="flex gap-4 overflow-x-auto scroll-smooth px-2 py-6 focus-visible:outline focus-visible:outline-2 focus-visible:outline-pastel-pink"
+        aria-label="Похожие игры: листайте стрелками, клавишами или свайпом"
+        className="carousel-track flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth py-6 focus-visible:outline focus-visible:outline-2 focus-visible:outline-pastel-pink"
       >
         {looped.map((g, i) => (
+          // Ширина из разметки: на десктопе ровно 4 карточки в кадре
+          // (4 ширины + 3 промежутка = 100 %), на планшете 2, на телефоне
+          // одна — без обрезанных обложек. snap-start выравнивает прокрутку
+          // по началу карточки.
           <div
             key={`${g.slug}-${i}`}
-            className={
-              "car-item w-[260px] shrink-0 " +
-              (i % items.length === active ? "" : "car-dim")
-            }
+            className="car-item w-[260px] shrink-0 snap-start sm:w-[calc((100%-1rem)/2)] md:w-[calc((100%-3rem)/4)]"
           >
             <GameCard
               game={g}
-              onQuickView={onQuickView}
-              openSlug={openSlug}
               rarity={bySlug?.[g.slug] || "common"}
             />
           </div>
@@ -152,15 +172,7 @@ function SimilarCarousel({ items, bySlug, onQuickView, openSlug }) {
 export function GamePage() {
   const { slug } = useParams();
   const { games, bySlug } = useData();
-  const [modal, setModal] = useState(null);
   const game = games.find((g) => g.slug === slug);
-
-  // Перешли на другую игру — окно быстрого просмотра закрываем. При смене slug
-  // React Router не размонтирует страницу, поэтому состояние модалки живёт
-  // дальше и висело поверх новой игры (слово владельца 13.11.2026).
-  useEffect(() => {
-    setModal(null);
-  }, [slug]);
 
   usePageMeta(
     game
@@ -365,22 +377,11 @@ export function GamePage() {
 
       {recs.length > 0 && (
         <section>
-          <h2 className="section-title mb-1">
-            Похожие игры
-          </h2>
-          <p className="mb-2 text-xs text-ink-dim">
-            Рекомендации по жанру, сеттингу и особенностям.
-          </p>
-          <SimilarCarousel
-            items={recs}
-            bySlug={bySlug}
-            onQuickView={setModal}
-            openSlug={modal?.slug || ""}
-          />
+          {/* Заголовок и стрелки — внутри SimilarCarousel: кнопки стоят на
+              одной линии с «Похожие игры» (слово владельца 30.11.2026). */}
+          <SimilarCarousel items={recs} bySlug={bySlug} />
         </section>
       )}
-
-      <GameModal game={modal} onClose={() => setModal(null)} />
     </div>
   );
 }

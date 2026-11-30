@@ -97,23 +97,87 @@ describe("recommendSimilar", () => {
   });
   const games = [
     cur,
-    G("a", "A", 9, 10, { genre: "Экшен, Метроидвания", features: "Пиксельарт, Сложная" }),
-    G("b", "B", 9, 10, { genre: "Экшен", features: "Пиксельарт" }),
+    G("a", "A", 9, 10, {
+      genre: "Экшен, Метроидвания",
+      features: "Пиксельарт, Сложная",
+      setting: "Тёмное фэнтези",
+    }),
+    G("b", "B", 9, 10, { genre: "Экшен" }),
     G("c", "C", 10, 10, { genre: "Карточный", features: "Спокойная" }),
   ];
 
-  test("особенности весят больше жанра", () => {
-    const rec = recommendSimilar(cur, games, 2);
-    expect(rec[0].slug).toBe("a");
+  // Слой «любые две категории» убран (правка владельца 30.11.2026): пары
+  // почти всегда содержали жанр, и выдача была на 96% жанровой.
+  test("двухкатегорийные совпадения не вытесняют чистые", () => {
+    const pair = G("p", "Пара", 9, 10, { genre: "Экшен", setting: "Тёмное фэнтези" });
+    const rec = recommendSimilar(cur, [cur, pair, games[2]], 1);
+    // «Пара» (жанр+сеттинг, без тегов) не должна попасть — только чистый жанр
+    expect(rec.map((g) => g.slug)).toEqual(["b"]);
   });
   test("не рекомендует саму себя и режет до n", () => {
     const rec = recommendSimilar(cur, games, 2);
     expect(rec).toHaveLength(2);
     expect(rec.every((g) => g.slug !== "cur")).toBe(true);
+    expect(rec[0].slug).toBe("a");
   });
   test("несовпадающие не попадают", () => {
     const rec = recommendSimilar(cur, games, 4);
     expect(rec.map((g) => g.slug)).not.toContain("c");
+  });
+  test("полное совпадение жанр/сеттинг/теги идёт раньше двух категорий", () => {
+    const base = G("base", "База", 5, 10, {
+      genre: "Экшен", setting: "Фэнтези", features: "Пиксельарт",
+    });
+    const two = G("two", "Две", 5, 10, { genre: "Экшен", features: "Пиксельарт" });
+    const full = G("full", "Все три", 5, 10, {
+      genre: "Экшен", setting: "Фэнтези", features: "Пиксельарт",
+    });
+    expect(recommendSimilar(base, [base, two, full], 2)[0].slug).toBe("full");
+  });
+  test("при нехватке полных совпадений категории подмешиваются поровну", () => {
+    const base = G("base", "База", 5, 10, {
+      genre: "Экшен", setting: "Фэнтези", features: "Пиксельарт",
+    });
+    const pool = [
+      base,
+      G("g", "Жанр", 5, 10, { genre: "Экшен" }),
+      G("s", "Сеттинг", 5, 10, { setting: "Фэнтези" }),
+      G("t", "Тег", 5, 10, { features: "Пиксельарт" }),
+    ];
+    expect(new Set(recommendSimilar(base, pool, 3).map((x) => x.slug))).toEqual(
+      new Set(["g", "s", "t"]),
+    );
+  });
+  test("редкий тег приоритетнее популярного (слово владельца 30.11.2026)", () => {
+    const base = G("base", "База", 5, 10, {
+      genre: "Экшен", setting: "Фэнтези",
+      features: "РедкийРаз, РедкийДва, ПопулярныйТег",
+    });
+    const rareSharer = G("rare", "Редкий", 5, 10, { features: "РедкийРаз, РедкийДва" });
+    const commonSharer = G("common", "Попул.", 5, 10, { features: "ПопулярныйТег" });
+    const pool = [
+      base,
+      rareSharer,
+      commonSharer,
+      ...Array.from({ length: 6 }, (_, i) => G("f" + i, "F" + i, 5, 10, { features: "ПопулярныйТег" })),
+    ];
+    // Оба кандидата — «чистый тег»; у rare совпадение по двум редким тегам,
+    // у common — по одному популярному. Редкий должен идти первым.
+    const rec = recommendSimilar(base, pool, 2);
+    expect(rec[0].slug).toBe("rare");
+  });
+  test("порядок меняется от прогресса, сложности и оценки", () => {
+    const G2 = (slug, rating, progress, complexity) =>
+      G(slug, slug, rating, progress, {
+        genre: "Экшен", setting: "Фэнтези", features: "Пиксельарт",
+        complexity: String(complexity), progress: String(progress),
+      });
+    const pool = [G2("a", 5, 50, 5), G2("b", 5, 50, 5), G2("c", 5, 50, 5), G2("d", 5, 50, 5)];
+    const base = G2("base", 5, 50, 5);
+    const byRating = recommendSimilar({ ...base, rating: "8" }, pool, 3).map((x) => x.slug);
+    const byProgress = recommendSimilar({ ...base, progress: "100" }, pool, 3).map((x) => x.slug);
+    const byComplexity = recommendSimilar({ ...base, complexity: "9" }, pool, 3).map((x) => x.slug);
+    expect(new Set([byRating.join(), byProgress.join(), byComplexity.join()]).size).toBeGreaterThan(1);
   });
 });
 

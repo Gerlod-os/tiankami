@@ -112,7 +112,7 @@ export function MIPage() {
     <div className="space-y-10">
       {/* Hero */}
       <header className="card mi-bg relative overflow-hidden px-8 py-5 text-center md:py-6">
-        <MITrophy size="lg" className="mx-auto" />
+        <MITrophy size="lg" className="mx-auto" hint={false} />
         <h1
           className="font-hero mt-3 text-4xl font-black text-pastel-amber md:text-6xl"
           style={{ textShadow: "0 0 24px rgba(255,217,160,0.35)" }}

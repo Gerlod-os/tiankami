@@ -2,12 +2,24 @@ import { useId } from "react";
 import { createPortal } from "react-dom";
 import { useAnchoredTip } from "../utils/useAnchoredTip";
 
-// Кубок «Мастер Игорей» — векторный приз: чаша, ручки, постамент, звезда
-export function MITrophy({ size = "sm", className = "" }) {
+// Кубок «Мастер Игорей» — векторный приз: чаша, ручки, постамент, звезда.
+// hint=false убирает подсказку там, где кубок — просто оформление страницы МИ
+// (слово владельца 30.11.2026); на карточках и в чапсах подсказка остаётся.
+export function MITrophy({ size = "sm", className = "", hint = true }) {
   const uid = useId().replace(/:/g, "");
   const px =
     size === "lg" ? "text-[68px]" : size === "md" ? "text-4xl" : size === "xs" ? "text-base" : "text-2xl";
   const { anchorRef, open, pos, show, hide } = useAnchoredTip({ width: 208 });
+  const tipHandlers = hint
+    ? {
+        tabIndex: 0,
+        onMouseEnter: show,
+        onMouseLeave: hide,
+        onClick: show,
+        onFocus: show,
+        onBlur: hide,
+      }
+    : {};
 
   return (
     <span
@@ -15,12 +27,7 @@ export function MITrophy({ size = "sm", className = "" }) {
       className={"relative inline-flex items-center justify-center " + className}
       aria-label="Кубок Мастера Игорей"
       role="img"
-      tabIndex={0}
-      onMouseEnter={show}
-      onMouseLeave={hide}
-      onClick={show}
-      onFocus={show}
-      onBlur={hide}
+      {...tipHandlers}
     >
       <span className={`${px} leading-none`}>
         <svg
@@ -80,7 +87,7 @@ export function MITrophy({ size = "sm", className = "" }) {
           <rect x="21" y="66.6" width="12" height="2" rx="1" fill="#FFF7D6" opacity=".6" />
         </svg>
       </span>
-      {open && pos && typeof document !== "undefined" &&
+      {hint && open && pos && typeof document !== "undefined" &&
         createPortal(
           <span
             className="egg-tip pointer-events-none fixed z-[80] w-52 rounded-btn border border-white/10 bg-night-900/95 p-2 text-center shadow-card"

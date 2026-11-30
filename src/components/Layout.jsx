@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import {
-  FaTwitch,
   FaYoutube,
   FaDiscord,
   FaVk,
@@ -39,12 +38,8 @@ const NAV = [
 ];
 
 const SOCIALS = [
-  {
-    href: "twitch",
-    icon: FaTwitch,
-    cls: "soc-twitch",
-    label: "Twitch канал Tiankami",
-  },
+  // Twitch убран: рядом стоит плашка LIVE/offline, она уже ведёт на канал —
+  // дублировать иконкой смысла нет (слово владельца 30.11.2026).
   {
     href: "youtube",
     icon: FaYoutube,

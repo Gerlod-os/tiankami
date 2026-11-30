@@ -96,14 +96,15 @@ export function HomePage() {
         )}
         <div className="relative z-10 grid grid-cols-1 gap-8 p-6 md:p-10 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <div className="animate-fadeUp min-w-0">
-            <div className="flex items-center gap-3">
-              <h1 className="font-hero text-2xl font-black tracking-wide">
-                <span className="text-ink">Tian</span>
-                <span className="text-pastel-amber [text-shadow:0_0_16px_rgba(255,196,107,0.65)]">Kami</span>
-                <span className="text-pastel-purple"> · каталог рогаликов</span>
-              </h1>
-            </div>
-            <h2 className="mt-5 font-display text-4xl font-black leading-tight text-ink md:text-5xl">
+            {/* Слово владельца 30.11.2026: «Tiankami · каталог рогаликов» в hero
+                убраны — вместо них надпись «Последний забег» приглушённым
+                персиковым, чтобы взгляд сразу падал на название игры и обложку.
+                Дата забега переехала сюда из розового чипа ниже, чтобы надпись
+                не дублировалась. */}
+            <h1 className="text-xs font-bold uppercase tracking-[0.2em] text-[#E3A98C]">
+              Последний забег{last?.playedDate ? ` · ${last.playedDate}` : ""}
+            </h1>
+            <h2 className="mt-2 font-display text-4xl font-black leading-tight text-ink md:text-5xl">
               {last?.title || "Каталог рогаликов"}
             </h2>
             <p className="mt-3 text-lg text-ink-dim">
@@ -128,9 +129,6 @@ export function HomePage() {
                   </StatusHint>
                 );
               })()}
-              <span className="chip border border-pastel-pink/30 bg-pastel-pink/10 text-pastel-pink">
-                Последний забег · {last?.playedDate || "—"}
-              </span>
             </div>
             <div className="mt-6 flex flex-wrap gap-3">
               {last && (
@@ -143,7 +141,6 @@ export function HomePage() {
                   <FaYoutube className="text-red-300" /> Прохождение
                 </a>
               )}
-              <Link to="/catalog" className="btn-ghost">Весь каталог</Link>
             </div>
           </div>
 
