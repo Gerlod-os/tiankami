@@ -45,6 +45,24 @@ for (const c of collections) {
   if (!c.slug || !c.name) note("collections.json", c.name || "?", "slug/name", "", "непустые");
 }
 
+// Тег без описания — предупреждение, а не блокировка сборки: сайт обязан
+// пересобираться даже если в таблице появился новый тег раньше описания
+// (слово владельца 30.11.2026). Сборка continues, подсказка у такого тега
+// просто будет пустой до ближайшего коммита со справочником.
+const descriptions = read("tag-descriptions.json");
+const knownTags = new Set(
+  Object.entries(descriptions)
+    .filter(([, text]) => String(text || "").trim())
+    .map(([tag]) => tag.trim().toLowerCase()),
+);
+const missingTags = new Set();
+for (const g of games) {
+  for (const raw of String(g.features || "").split(",")) {
+    const tag = raw.trim();
+    if (tag && !knownTags.has(tag.toLowerCase())) missingTags.add(tag);
+  }
+}
+
 if (problems.length) {
   console.error(`✖ Нарушений формата в данных: ${problems.length}`);
   for (const p of problems.slice(0, 25)) console.error("  •", p);
@@ -64,4 +82,10 @@ if (noYoutube) {
 }
 if (noMi) {
   console.log(`  ⓘ отмечено «Проводил МИ», но ссылки на выпуск нет: ${noMi}`);
+}
+if (missingTags.size) {
+  const list = [...missingTags].sort((a, b) => a.localeCompare(b, "ru"));
+  console.log(`  ⚠ без описания тегов: ${missingTags.size} — ${list.slice(0, 12).join(", ")}`);
+  if (list.length > 12) console.log(`    … ещё ${list.length - 12}`);
+  console.log("    сборка не блокируется; допиши их в src/data/tag-descriptions.json");
 }

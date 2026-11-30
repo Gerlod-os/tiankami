@@ -118,9 +118,17 @@ export function CatchOfDay() {
       className="card relative overflow-hidden border-white/10"
       aria-label="Улов дня"
     >
-      {/* Три слоя волн — уже были в дизайн-системе */}
+      {/* Под волнами всегда лежит заливка того же цвета: если на каком-то кадре
+          край волны уйдёт выше, снизу не останется голого фона карточки. */}
       <div
-        className="wave-bob pointer-events-none absolute inset-x-0 bottom-0 h-40"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-3 bg-[#1e2a31]/70"
+        aria-hidden="true"
+      />
+      {/* Три слоя волн — уже были в дизайн-системе. Блок уходит на 12 px ниже
+          карточки: при подъёме (waveBob до -10 px) нижний край всё равно остаётся
+          за краем, и фон карточки не выглядывает полоской. */}
+      <div
+        className="wave-bob pointer-events-none absolute inset-x-0 bottom-[-12px] h-44"
         aria-hidden="true"
       >
         <svg className="wave-l1" viewBox="0 0 1800 100" preserveAspectRatio="none">

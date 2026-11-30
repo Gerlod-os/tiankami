@@ -265,6 +265,10 @@
   }
   .wave-bob {
     animation: waveBob 10s ease-in-out infinite;
+    /* Родитель тоже должен жить на композиторе: без этого подъём всего блока
+       перерисовывает три дочерних SVG, и на стыке цикла волна мигает. */
+    will-change: transform;
+    backface-visibility: hidden;
   }
   /* мобильное меню */
   .drawer {
