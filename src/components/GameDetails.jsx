@@ -373,6 +373,14 @@ export function GameDetails({ game, compact = false, onTagClick }) {
           {parseNum(game.hours) ? `${parseNum(game.hours)} ч.` : ""}
         </MetaCell>
         <MetaCell
+          className={compact ? "meta-played" : "meta-played sm:col-start-2 sm:row-start-1"}
+          icon={FiCalendar}
+          label="Играл"
+          onGo={() => navigate("/catalog?sort=played-desc")}
+        >
+          {game.playedDate}
+        </MetaCell>
+        <MetaCell
           className={compact ? "meta-release" : "meta-release sm:col-start-2 sm:row-start-2"}
           icon={FiCalendar}
           label="Дата выхода"
@@ -383,14 +391,6 @@ export function GameDetails({ game, compact = false, onTagClick }) {
           }
         >
           {game.releaseDate}
-        </MetaCell>
-        <MetaCell
-          className={compact ? "meta-played" : "meta-played sm:col-start-2 sm:row-start-1"}
-          icon={FiCalendar}
-          label="Играл"
-          onGo={() => navigate("/catalog?sort=played-desc")}
-        >
-          {game.playedDate}
         </MetaCell>
       </div>
 

@@ -379,7 +379,9 @@ export function Layout({ children }) {
       <footer className="border-t border-white/5 bg-night-900/60">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-center gap-2 px-4 py-3 text-center text-xs text-ink-faint sm:flex-row">
           <span>
-            © {year} {BRAND.name} · {BRAND.footerText} · Сделано с{" "}
+            {/* Написание как в шапке: TianKami с большой K (слово владельца
+                30.11.2026 — в подвале было «Tiankami» с маленькой). */}
+            © {year} <span className="font-display font-black"><span className="text-ink">Tian</span><span className="text-pastel-amber">Kami</span></span> · {BRAND.footerText} · Сделано с{" "}
             <span aria-hidden="true">🥐</span> и любовью
           </span>
         </div>
